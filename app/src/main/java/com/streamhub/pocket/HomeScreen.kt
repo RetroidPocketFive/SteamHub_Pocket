@@ -1,6 +1,7 @@
 package com.streamhub.pocket
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -31,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -225,8 +227,18 @@ private fun HomeContent() {
 
 @Composable
 private fun MoviePosterCard(movie: TmdbMovieDto) {
+    var isFocused by remember { mutableStateOf(false) }
     Card(
-        modifier = Modifier.width(128.dp).height(190.dp).focusable(),
+        modifier = Modifier
+            .width(128.dp)
+            .height(190.dp)
+            .onFocusChanged { isFocused = it.isFocused }
+            .border(
+                width = if (isFocused) 2.dp else 0.dp,
+                color = if (isFocused) AccentRed else Color.Transparent,
+                shape = RoundedCornerShape(12.dp)
+            )
+            .focusable(),
         shape = RoundedCornerShape(12.dp),
         colors = CardDefaults.cardColors(containerColor = Panel)
     ) {
@@ -246,7 +258,10 @@ private fun MoviePosterCard(movie: TmdbMovieDto) {
                     maxLines = 1
                 )
                 Text(
-                    text = movie.releaseDate?.take(4) ?: "Release date unknown",
+                    text = listOfNotNull(
+                        movie.releaseDate?.take(4),
+                        movie.voteAverage?.let { "★ ${String.format(java.util.Locale.US, "%.1f", it)}" }
+                    ).joinToString("  •  ").ifBlank { "Details unavailable" },
                     color = MutedText,
                     fontSize = 10.sp
                 )
