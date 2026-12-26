@@ -1,6 +1,7 @@
 package com.streamhub.pocket
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -10,11 +11,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -25,13 +29,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import com.streamhub.pocket.data.remote.TmdbMovieDto
+import com.streamhub.pocket.data.repository.TmdbRepository
 
 private val AccentRed = Color(0xFFE50914)
 private val Panel = Color(0xFF1B1B1B)
@@ -117,10 +125,7 @@ fun StreamHubHomeScreen() {
                     title = "Your sources",
                     description = "Add supported plugin repositories and media sources here."
                 )
-                "Settings" -> PlaceholderContent(
-                    title = "Settings",
-                    description = "Playback, downloads, storage and controller preferences will live here."
-                )
+                "Settings" -> SettingsContent()
             }
 
             Spacer(Modifier.weight(1f))
@@ -135,16 +140,34 @@ fun StreamHubHomeScreen() {
 
 @Composable
 private fun HomeContent() {
+    var movies by remember { mutableStateOf<List<TmdbMovieDto>>(emptyList()) }
+    var isLoading by remember { mutableStateOf(true) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(Unit) {
+        if (BuildConfig.TMDB_READ_ACCESS_TOKEN.isBlank()) {
+            isLoading = false
+            errorMessage = "Add TMDB_READ_ACCESS_TOKEN to local.properties, then rebuild the app."
+        } else {
+            val result = TmdbRepository().popularMovies()
+            result.onSuccess {
+                movies = it
+                errorMessage = if (it.isEmpty()) "TMDB returned no popular movies." else null
+            }.onFailure {
+                errorMessage = it.message ?: "Unable to load movies. Check your connection and TMDB token."
+            }
+            isLoading = false
+        }
+    }
+
     Column {
         Card(
-            modifier = Modifier.fillMaxWidth().height(190.dp),
+            modifier = Modifier.fillMaxWidth().height(150.dp),
             shape = RoundedCornerShape(18.dp),
             colors = CardDefaults.cardColors(containerColor = Color(0xFF292020))
         ) {
             Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(22.dp),
+                modifier = Modifier.fillMaxSize().padding(22.dp),
                 verticalArrangement = Arrangement.Center
             ) {
                 Text(
@@ -159,7 +182,7 @@ private fun HomeContent() {
                     fontSize = 25.sp,
                     fontWeight = FontWeight.Black
                 )
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(8.dp))
                 Text(
                     text = "Discover movies and series from your connected sources.",
                     color = MutedText,
@@ -168,29 +191,95 @@ private fun HomeContent() {
             }
         }
 
-        Spacer(Modifier.height(22.dp))
+        Spacer(Modifier.height(18.dp))
         Text(
-            text = "CONTINUE WATCHING",
+            text = "POPULAR MOVIES",
             color = Color.White,
             fontSize = 15.sp,
             fontWeight = FontWeight.Bold,
             letterSpacing = 1.sp
         )
         Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            ContentTile("Nothing here yet", "Your watch history will appear here.")
-            ContentTile("Connect a source", "Add a source to start browsing.")
-            ContentTile("Coming next", "TMDB-powered discovery.")
+
+        when {
+            isLoading -> Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                CircularProgressIndicator(color = AccentRed, modifier = Modifier.width(22.dp).height(22.dp), strokeWidth = 2.dp)
+                Text("Loading movies from TMDB…", color = MutedText, fontSize = 13.sp)
+            }
+            errorMessage != null -> Text(
+                text = errorMessage ?: "",
+                color = MutedText,
+                fontSize = 13.sp
+            )
+            else -> LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                items(movies, key = { it.id }) { movie ->
+                    MoviePosterCard(movie)
+                }
+            }
         }
+    }
+}
+
+@Composable
+private fun MoviePosterCard(movie: TmdbMovieDto) {
+    Card(
+        modifier = Modifier.width(128.dp).height(190.dp).focusable(),
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(containerColor = Panel)
+    ) {
+        Column {
+            AsyncImage(
+                model = movie.posterUrl(),
+                contentDescription = movie.title ?: "Movie poster",
+                modifier = Modifier.fillMaxWidth().height(145.dp).background(Panel),
+                contentScale = ContentScale.Crop
+            )
+            Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
+                Text(
+                    text = movie.title ?: "Untitled",
+                    color = Color.White,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1
+                )
+                Text(
+                    text = movie.releaseDate?.take(4) ?: "Release date unknown",
+                    color = MutedText,
+                    fontSize = 10.sp
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsContent() {
+    Column(modifier = Modifier.fillMaxWidth().padding(top = 20.dp)) {
+        Text("Settings", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(12.dp))
+        Text(
+            "Playback, downloads, storage and controller preferences will live here.",
+            color = MutedText,
+            fontSize = 14.sp
+        )
+        Spacer(Modifier.height(24.dp))
+        Text("CREDITS", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "This product uses the TMDB API but is not endorsed or certified by TMDB.",
+            color = MutedText,
+            fontSize = 12.sp
+        )
     }
 }
 
 @Composable
 private fun PlaceholderContent(title: String, description: String) {
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 28.dp)
+        modifier = Modifier.fillMaxWidth().padding(top = 28.dp)
     ) {
         Text(title, color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(10.dp))
@@ -201,23 +290,5 @@ private fun PlaceholderContent(title: String, description: String) {
             color = Color(0xFF858585),
             fontSize = 12.sp
         )
-    }
-}
-
-@Composable
-private fun ContentTile(title: String, description: String) {
-    Card(
-        modifier = Modifier.width(205.dp).height(112.dp),
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = Panel)
-    ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.Center
-        ) {
-            Text(title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(6.dp))
-            Text(description, color = MutedText, fontSize = 11.sp)
-        }
     }
 }
