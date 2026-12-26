@@ -2,6 +2,7 @@ package com.streamhub.pocket
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.activity.compose.BackHandler
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -50,10 +52,14 @@ private val MutedText = Color(0xFFB8B8B8)
 @Composable
 fun StreamHubHomeScreen() {
     var selectedTab by remember { mutableStateOf("Home") }
+    var selectedMovie by remember { mutableStateOf<TmdbMovieDto?>(null) }
     val homeTabFocusRequester = remember { FocusRequester() }
 
     LaunchedEffect(Unit) {
         homeTabFocusRequester.requestFocus()
+    }
+    BackHandler(enabled = selectedMovie != null) {
+        selectedMovie = null
     }
 
     Surface(
@@ -117,8 +123,10 @@ fun StreamHubHomeScreen() {
 
             Spacer(Modifier.height(22.dp))
 
-            when (selectedTab) {
-                "Home" -> HomeContent()
+            if (selectedMovie != null) {
+                MovieDetailsContent(movie = selectedMovie!!, onBack = { selectedMovie = null })
+            } else when (selectedTab) {
+                "Home" -> HomeContent(onMovieSelected = { selectedMovie = it })
                 "Search" -> PlaceholderContent(
                     title = "Search",
                     description = "Search movies and series across your connected sources."
@@ -141,7 +149,7 @@ fun StreamHubHomeScreen() {
 }
 
 @Composable
-private fun HomeContent() {
+private fun HomeContent(onMovieSelected: (TmdbMovieDto) -> Unit) {
     var movies by remember { mutableStateOf<List<TmdbMovieDto>>(emptyList()) }
     var isLoading by remember { mutableStateOf(true) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
@@ -218,7 +226,7 @@ private fun HomeContent() {
             )
             else -> LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(movies, key = { it.id }) { movie ->
-                    MoviePosterCard(movie)
+                    MoviePosterCard(movie, onClick = { onMovieSelected(movie) })
                 }
             }
         }
@@ -226,13 +234,14 @@ private fun HomeContent() {
 }
 
 @Composable
-private fun MoviePosterCard(movie: TmdbMovieDto) {
+private fun MoviePosterCard(movie: TmdbMovieDto, onClick: () -> Unit) {
     var isFocused by remember { mutableStateOf(false) }
     Card(
         modifier = Modifier
             .width(128.dp)
             .height(190.dp)
             .onFocusChanged { isFocused = it.isFocused }
+            .clickable(onClick = onClick)
             .border(
                 width = if (isFocused) 2.dp else 0.dp,
                 color = if (isFocused) AccentRed else Color.Transparent,
@@ -267,6 +276,61 @@ private fun MoviePosterCard(movie: TmdbMovieDto) {
                 )
             }
         }
+    }
+}
+
+
+@Composable
+private fun MovieDetailsContent(movie: TmdbMovieDto, onBack: () -> Unit) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Button(
+            onClick = onBack,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = Panel,
+                contentColor = Color.White
+            )
+        ) {
+            Text("Back to movies")
+        }
+
+        Spacer(Modifier.height(12.dp))
+        AsyncImage(
+            model = movie.backdropUrl(),
+            contentDescription = movie.title ?: "Movie backdrop",
+            modifier = Modifier.fillMaxWidth().height(190.dp).background(Panel),
+            contentScale = ContentScale.Crop
+        )
+        Spacer(Modifier.height(16.dp))
+        Text(
+            text = movie.title ?: "Untitled",
+            color = Color.White,
+            fontSize = 25.sp,
+            fontWeight = FontWeight.Bold
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = listOfNotNull(
+                movie.releaseDate?.take(4),
+                movie.voteAverage?.let { "★ ${String.format(java.util.Locale.US, "%.1f", it)} / 10" },
+                movie.originalLanguage?.uppercase()
+            ).joinToString("   •   "),
+            color = AccentRed,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold
+        )
+        Spacer(Modifier.height(14.dp))
+        Text(
+            text = movie.overview?.takeIf { it.isNotBlank() } ?: "No synopsis is available for this title.",
+            color = MutedText,
+            fontSize = 14.sp,
+            lineHeight = 21.sp
+        )
+        Spacer(Modifier.height(16.dp))
+        Text(
+            text = "Playback will become available when a compatible source provides this title.",
+            color = Color(0xFF888888),
+            fontSize = 12.sp
+        )
     }
 }
 
