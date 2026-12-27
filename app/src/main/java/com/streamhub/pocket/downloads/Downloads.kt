@@ -6,16 +6,10 @@ import android.content.Context
 import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.exoplayer.offline.DownloadManager
-import androidx.media3.exoplayer.offline.DownloadRequest
-import androidx.media3.exoplayer.offline.DownloadService
-import androidx.media3.exoplayer.scheduler.Scheduler
-import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter
 import androidx.media3.datasource.DefaultHttpDataSource
-import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
-import androidx.media3.exoplayer.offline.DownloaderConstructorHelper
-import androidx.media3.exoplayer.upstream.cache.Cache
-import androidx.media3.exoplayer.upstream.cache.NoOpCacheEvictor
-import androidx.media3.exoplayer.upstream.cache.SimpleCache
+import androidx.media3.datasource.cache.Cache
+import androidx.media3.datasource.cache.NoOpCacheEvictor
+import androidx.media3.datasource.cache.SimpleCache
 import java.io.File
 import java.util.concurrent.Executors
 
