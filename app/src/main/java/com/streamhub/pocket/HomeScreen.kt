@@ -23,6 +23,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -39,11 +40,14 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.streamhub.pocket.data.remote.TmdbMovieDto
 import com.streamhub.pocket.data.repository.TmdbRepository
+import kotlinx.coroutines.delay
 
 private val AccentRed = Color(0xFFE50914)
 private val Panel = Color(0xFF1B1B1B)
@@ -127,10 +131,7 @@ fun StreamHubHomeScreen() {
                 MovieDetailsContent(movie = selectedMovie!!, onBack = { selectedMovie = null })
             } else when (selectedTab) {
                 "Home" -> HomeContent(onMovieSelected = { selectedMovie = it })
-                "Search" -> PlaceholderContent(
-                    title = "Search",
-                    description = "Search movies and series across your connected sources."
-                )
+                "Search" -> SearchContent(onMovieSelected = { selectedMovie = it })
                 "Sources" -> PlaceholderContent(
                     title = "Your sources",
                     description = "Add supported plugin repositories and media sources here."
@@ -369,5 +370,115 @@ private fun PlaceholderContent(title: String, description: String) {
             color = Color(0xFF858585),
             fontSize = 12.sp
         )
+    }
+}
+
+
+@Composable
+private fun SearchContent(onMovieSelected: (TmdbMovieDto) -> Unit) {
+    var query by remember { mutableStateOf("") }
+    var results by remember { mutableStateOf<List<TmdbMovieDto>>(emptyList()) }
+    var isLoading by remember { mutableStateOf(false) }
+    var hasSearched by remember { mutableStateOf(false) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+    val searchFocusRequester = remember { FocusRequester() }
+
+    LaunchedEffect(Unit) {
+        searchFocusRequester.requestFocus()
+    }
+
+    LaunchedEffect(query) {
+        val trimmedQuery = query.trim()
+        if (trimmedQuery.isEmpty()) {
+            results = emptyList()
+            errorMessage = null
+            hasSearched = false
+            isLoading = false
+            return@LaunchedEffect
+        }
+
+        delay(400)
+        isLoading = true
+        errorMessage = null
+        val response = TmdbRepository().searchMovies(trimmedQuery)
+        response.onSuccess {
+            results = it
+            hasSearched = true
+        }.onFailure {
+            results = emptyList()
+            errorMessage = it.message ?: "Search failed. Check your connection and TMDB configuration."
+            hasSearched = true
+        }
+        isLoading = false
+    }
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = "FIND YOUR NEXT WATCH",
+            color = Color.White,
+            fontSize = 22.sp,
+            fontWeight = FontWeight.Bold
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = "Search the TMDB movie catalogue.",
+            color = MutedText,
+            fontSize = 13.sp
+        )
+        Spacer(Modifier.height(12.dp))
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            modifier = Modifier.fillMaxWidth().focusRequester(searchFocusRequester),
+            label = { Text("Movie title") },
+            placeholder = { Text("Try a title, e.g. The Matrix") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search)
+        )
+        Spacer(Modifier.height(16.dp))
+
+        when {
+            isLoading -> Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                CircularProgressIndicator(
+                    color = AccentRed,
+                    modifier = Modifier.width(20.dp).height(20.dp),
+                    strokeWidth = 2.dp
+                )
+                Text("Searching…", color = MutedText, fontSize = 13.sp)
+            }
+            errorMessage != null -> Text(
+                text = errorMessage ?: "Search failed.",
+                color = Color(0xFFFF8A80),
+                fontSize = 13.sp
+            )
+            results.isNotEmpty() -> {
+                Text(
+                    text = "${results.size} RESULTS",
+                    color = Color.White,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.sp
+                )
+                Spacer(Modifier.height(10.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    items(results, key = { it.id }) { movie ->
+                        MoviePosterCard(movie, onClick = { onMovieSelected(movie) })
+                    }
+                }
+            }
+            hasSearched -> Text(
+                text = "No movies found. Try a different title.",
+                color = MutedText,
+                fontSize = 13.sp
+            )
+            else -> Text(
+                text = "Start typing to search movies.",
+                color = MutedText,
+                fontSize = 13.sp
+            )
+        }
     }
 }
