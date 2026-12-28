@@ -1,8 +1,8 @@
 # Download engine expansion — implementation plan
 
-Status: approved direction; planning only. This branch does not yet implement download engines.
+Status: DE-1 contracts/policy and a first DE-2 progressive HTTP engine implementation are present on the feature branch. CI validation and lifecycle/persistence integration remain in progress.
 
-Target: Retroid Pocket 5 / Android. Keep main unchanged until this plan is reviewed and the existing build baseline is restored.
+Target: Retroid Pocket 5 / Android. All implementation remains isolated on feature/download-engine-expansion; main is unchanged.
 
 ## Decisions
 
@@ -54,16 +54,16 @@ Exit: contracts, registry and policy compile; unit-test CI is being enabled. Exi
 
 ### DE-2 — Direct HTTP/HTTPS engine (P1)
 
-- [ ] Implement progressive file downloads with safe filenames and MIME/type validation.
-- [ ] Support HTTP Range resume only when server validators/range semantics make resume safe.
-- [ ] Verify partial-file consistency using ETag/Last-Modified and content length where available.
-- [ ] Handle redirects without leaking cookies or authorization across origins.
-- [ ] Make plain HTTP opt-in with an insecure-transport warning; never transmit credentials over it.
-- [ ] Add retry/backoff, cancellation, pause/resume and process-restart recovery.
+- [x] Add an isolated progressive HTTP(S) engine with hashed job filenames, sanitized titles and HTML-response rejection; MIME/extension policy still needs expansion.
+- [x] Implement validator-gated Range resume with If-Range and strict 206 Content-Range offset validation.
+- [x] Persist ETag/Last-Modified sidecar metadata and validate response length where supplied.
+- [x] Handle bounded redirects manually; reject HTTPS downgrade and do not forward credential headers.
+- [x] Require explicit allowInsecureHttp in engine selection; credential references are rejected by this engine.
+- [ ] Add retry/backoff, cancellation, pause/resume and process-restart recovery. (Transient retries and in-process pause/resume/cancel are implemented; durable rehydration is pending.)
 - [ ] Add integrity checks where a trusted checksum is supplied.
 - [ ] Test malformed URLs, redirect chains, servers without range support, expired signed URLs and interrupted transfers.
 
-Exit: supported progressive media downloads and resumes correctly; unsafe requests fail closed with actionable errors.
+Current status: initial engine and protocol unit tests are added. It is not yet wired into application composition or the user-facing queue, and process-restart recovery, integration tests and a green CI run for this code are still pending. Do not treat DE-2 as complete.
 
 ### DE-3 — Media3 adaptive VOD engine (P1)
 
