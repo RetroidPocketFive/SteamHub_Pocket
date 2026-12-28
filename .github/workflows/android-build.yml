@@ -35,6 +35,20 @@ jobs:
         with:
           gradle-version: '8.10.2'
 
+      - name: Validate TMDB API key configuration
+        env:
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY || vars.TMDB_API_KEY }}
+        run: |
+          if [ -z "$TMDB_API_KEY" ]; then
+            echo "::error::TMDB_API_KEY is missing. Add it under Settings > Secrets and variables > Actions (as a secret or variable)."
+            exit 1
+          fi
+          if [ "${#TMDB_API_KEY}" -ne 32 ]; then
+            echo "::error::TMDB_API_KEY must be the 32-character TMDB v3 API key."
+            exit 1
+          fi
+          echo "TMDB API key configuration: present (32 characters)."
+
       - name: Build debug APK
         run: gradle --no-daemon testDebugUnitTest assembleDebug --stacktrace
         env:
