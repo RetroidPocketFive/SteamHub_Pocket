@@ -60,7 +60,7 @@ object ExtensionManifestRepository {
         val catalogs = json.getAsJsonArray("catalogs")?.size() ?: 0
         val capabilities = buildList {
             addAll(resources.distinct().map { "Resource: $it" })
-            if (types.isNotEmpty()) add("Types: \${types.joinToString()}")
+            if (types.isNotEmpty()) add("Types: ${types.joinToString()}")
             add("Catalogs: $catalogs")
         }
         return ExtensionManifestInfo(
@@ -101,7 +101,7 @@ object ExtensionManifestRepository {
             }
             val supported = scraper.getAsJsonArray("supportedTypes")
                 ?.mapNotNull { runCatching { it.asString }.getOrNull() }.orEmpty()
-            "$scraperName ($id) · \${supported.joinToString().ifBlank { "unspecified types" }} · provider verified"
+            "$scraperName ($id) · ${supported.joinToString().ifBlank { "unspecified types" }} · provider verified"
         }
         require(details.isNotEmpty()) { "Plugin manifest contains no valid scraper entries." }
         return ExtensionManifestInfo(
@@ -109,7 +109,7 @@ object ExtensionManifestRepository {
             id = json.string("id") ?: name,
             name = name,
             version = json.string("version") ?: "unknown",
-            description = "\${json.string("description").orEmpty()} \${json.string("author")?.let { "By $it" }.orEmpty()}".trim(),
+            description = "${json.string("description").orEmpty()} ${json.string("author")?.let { "By $it" }.orEmpty()}".trim(),
             capabilities = details
         )
     }
@@ -121,7 +121,7 @@ object ExtensionManifestRepository {
             "Enter a valid HTTPS manifest URL."
         }
         return if (trimmed.endsWith("/manifest.json", ignoreCase = true)) trimmed
-        else "\${trimmed.trimEnd('/')}/manifest.json"
+        else "${trimmed.trimEnd('/')}/manifest.json"
     }
 
     private fun isSafeRelativeProviderPath(path: String): Boolean {
