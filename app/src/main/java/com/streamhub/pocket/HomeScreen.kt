@@ -166,7 +166,7 @@ fun StreamHubHomeScreen() {
                             SourcesContent(onBrowse = { browserUrl = it })
                             SourceManagerContent()
                         }
-                        "Extensions" -> ExtensionsScreen()
+                        "Extensions" -> ExtensionsScreen(onPlay = { url, extra -> headers = extra; playingOffline = false; playingUrl = url })
                         "Settings" -> SettingsContent(
                             takeFocus = returnedFromPlayer,
                             onPlayTest = { headers = emptyMap(); playingOffline = false; playingUrl = TEST_VIDEO }
