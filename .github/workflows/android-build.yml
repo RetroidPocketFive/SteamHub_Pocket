@@ -4,7 +4,6 @@ on:
   push:
     branches:
       - main
-      - integrate/0.4.1-archive
   pull_request:
     branches:
       - main
