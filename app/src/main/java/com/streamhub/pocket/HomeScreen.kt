@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.streamhub.pocket.data.remote.TmdbMovieDto
 import com.streamhub.pocket.data.repository.TmdbRepository
+import com.streamhub.pocket.sources.SourceManagerContent
 import kotlinx.coroutines.delay
 
 private val AccentRed = Color(0xFFE50914)
@@ -132,10 +133,7 @@ fun StreamHubHomeScreen() {
             } else when (selectedTab) {
                 "Home" -> HomeContent(onMovieSelected = { selectedMovie = it })
                 "Search" -> SearchContent(onMovieSelected = { selectedMovie = it })
-                "Sources" -> PlaceholderContent(
-                    title = "Your sources",
-                    description = "Add supported plugin repositories and media sources here."
-                )
+                "Sources" -> SourceManagerContent()
                 "Settings" -> SettingsContent()
             }
 
