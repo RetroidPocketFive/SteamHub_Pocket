@@ -10,9 +10,13 @@ val localProperties = Properties().apply {
     val propertiesFile = rootProject.file("local.properties")
     if (propertiesFile.exists()) propertiesFile.inputStream().use { load(it) }
 }
-val tmdbReadAccessToken = localProperties.getProperty("TMDB_READ_ACCESS_TOKEN", "")
-    .replace("\\", "\\\\")
-    .replace("\"", "\\\"")
+val tmdbReadAccessToken = (
+    localProperties.getProperty("TMDB_READ_ACCESS_TOKEN")
+        ?: providers.gradleProperty("TMDB_READ_ACCESS_TOKEN").orNull
+        ?: System.getenv("TMDB_READ_ACCESS_TOKEN")
+        ?: System.getenv("TMDB_API_KEY")
+        ?: ""
+).replace("\\", "\\\\").replace("\"", "\\\"")
 
 android {
     namespace = "com.streamhub.pocket"
