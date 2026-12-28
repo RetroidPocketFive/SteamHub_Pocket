@@ -17,6 +17,8 @@ jobs:
         with:
           gradle-version: '8.10.2'
       - run: gradle testDebugUnitTest assembleDebug --stacktrace
+        env:
+          TMDB_READ_ACCESS_TOKEN: ${{ secrets.TMDB_READ_ACCESS_TOKEN }}
       - uses: actions/upload-artifact@v4
         with:
           name: StreamHubPocket-debug
