@@ -14,7 +14,6 @@ val tmdbReadAccessToken = (
     localProperties.getProperty("TMDB_READ_ACCESS_TOKEN")
         ?: providers.gradleProperty("TMDB_READ_ACCESS_TOKEN").orNull
         ?: System.getenv("TMDB_READ_ACCESS_TOKEN")
-        ?: System.getenv("TMDB_API_KEY")
         ?: ""
 ).replace("\\", "\\\\").replace("\"", "\\\"")
 
