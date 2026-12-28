@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/logo_handheld"
+    android:insetLeft="17%"
+    android:insetRight="17%"
+    android:insetTop="36.8%"
+    android:insetBottom="36.8%" />
