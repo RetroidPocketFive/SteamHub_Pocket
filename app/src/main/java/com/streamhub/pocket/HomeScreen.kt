@@ -54,6 +54,7 @@ import com.streamhub.pocket.data.remote.TmdbMovieDto
 import com.streamhub.pocket.data.repository.TmdbRepository
 import com.streamhub.pocket.data.repository.tmdbErrorMessage
 import com.streamhub.pocket.sources.SourceManagerContent
+import com.streamhub.pocket.sources.ExtensionsScreen
 
 private const val TEST_VIDEO =
     "https://storage.googleapis.com/exoplayer-test-media-0/BigBuckBunny_320x180.mp4"
@@ -117,7 +118,7 @@ fun StreamHubHomeScreen() {
         return
     }
 
-    val tabs = listOf("Home", "Search", "Downloads", "Sources", "Settings")
+    val tabs = listOf("Home", "Search", "Downloads", "Sources", "Extensions", "Settings")
     fun openTab(tab: String) {
         selectedTab = tab
         selectedMovie = null
@@ -165,6 +166,7 @@ fun StreamHubHomeScreen() {
                             SourcesContent(onBrowse = { browserUrl = it })
                             SourceManagerContent()
                         }
+                        "Extensions" -> ExtensionsScreen()
                         "Settings" -> SettingsContent(
                             takeFocus = returnedFromPlayer,
                             onPlayTest = { headers = emptyMap(); playingOffline = false; playingUrl = TEST_VIDEO }
