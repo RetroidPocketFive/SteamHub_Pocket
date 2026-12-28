@@ -8,13 +8,15 @@ plugins {
 
 val localProperties = Properties().apply {
     val propertiesFile = rootProject.file("local.properties")
-    if (propertiesFile.exists()) {
-        propertiesFile.inputStream().use { load(it) }
-    }
+    if (propertiesFile.exists()) propertiesFile.inputStream().use { load(it) }
 }
-val tmdbReadAccessToken = localProperties.getProperty("TMDB_READ_ACCESS_TOKEN", "")
-    .replace("\\", "\\\\")
-    .replace("\"", "\\\"")
+val tmdbReadAccessToken = (
+    localProperties.getProperty("TMDB_READ_ACCESS_TOKEN")
+        ?: providers.gradleProperty("TMDB_READ_ACCESS_TOKEN").orNull
+        ?: System.getenv("TMDB_READ_ACCESS_TOKEN")
+        ?: System.getenv("TMDB_API_KEY")
+        ?: ""
+).replace("\\", "\\\\").replace("\"", "\\\"")
 
 android {
     namespace = "com.streamhub.pocket"
@@ -34,15 +36,12 @@ android {
         buildConfig = true
     }
 
-
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlinOptions {
-        jvmTarget = "17"
-    }
+    kotlinOptions { jvmTarget = "17" }
 }
 
 dependencies {
@@ -62,12 +61,10 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer:1.5.1")
     implementation("androidx.media3:media3-exoplayer-hls:1.5.1")
     implementation("androidx.media3:media3-ui:1.5.1")
-
     implementation("androidx.media3:media3-exoplayer-dash:1.5.1")
     implementation("androidx.media3:media3-datasource:1.5.1")
     implementation("androidx.media3:media3-database:1.5.1")
 
-    // TMDB metadata API
     implementation("com.squareup.retrofit2:retrofit:2.11.0")
     implementation("com.squareup.retrofit2:converter-gson:2.11.0")
     implementation("io.coil-kt:coil-compose:2.7.0")
