@@ -69,10 +69,14 @@ class DirectHttpEngine(
         if (uri.userInfo != null) {
             return EngineSupport.Unsupported("Credentials must not be embedded in the source URL.")
         }
-        if (uri.protocol != "https" && uri.protocol != "http") {
+        val scheme = uri.scheme?.lowercase()
+        if (uri.host.isNullOrBlank()) {
+            return EngineSupport.Unsupported("The source URL must include a valid host.")
+        }
+        if (scheme != "https" && scheme != "http") {
             return EngineSupport.Unsupported("Only HTTP and HTTPS URLs are supported.")
         }
-        if (uri.protocol == "http" && !request.allowInsecureHttp) {
+        if (scheme == "http" && !request.allowInsecureHttp) {
             return EngineSupport.Unsupported("HTTP has not been explicitly allowed.")
         }
         if (request.credentialReference != null) {
