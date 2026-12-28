@@ -10,10 +10,10 @@ val localProperties = Properties().apply {
     val propertiesFile = rootProject.file("local.properties")
     if (propertiesFile.exists()) propertiesFile.inputStream().use { load(it) }
 }
-val tmdbReadAccessToken = (
-    localProperties.getProperty("TMDB_READ_ACCESS_TOKEN")
-        ?: providers.gradleProperty("TMDB_READ_ACCESS_TOKEN").orNull
-        ?: System.getenv("TMDB_READ_ACCESS_TOKEN")
+val tmdbApiKey = (
+    localProperties.getProperty("TMDB_API_KEY")
+        ?: providers.gradleProperty("TMDB_API_KEY").orNull
+        ?: System.getenv("TMDB_API_KEY")
         ?: ""
 ).replace("\\", "\\\\").replace("\"", "\\\"")
 
@@ -27,7 +27,7 @@ android {
         targetSdk = 35
         versionCode = 7
         versionName = "0.4.2"
-        buildConfigField("String", "TMDB_READ_ACCESS_TOKEN", "\"$tmdbReadAccessToken\"")
+        buildConfigField("String", "TMDB_API_KEY", "\"$tmdbApiKey\"")
     }
 
     buildFeatures {
