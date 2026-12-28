@@ -39,7 +39,7 @@ object StremioAddonRuntime {
 
     suspend fun catalog(manifestUrl: String, type: String, catalogId: String): Result<List<StremioCatalogItem>> = runCatching {
         val json = api.getJson(endpoint(manifestUrl, "catalog", type, catalogId))
-        json.getAsJsonObject("result")?.getAsJsonArray("metas")?.mapNotNull { item ->
+        (json.getAsJsonArray("metas") ?: json.getAsJsonObject("result")?.getAsJsonArray("metas"))?.mapNotNull { item ->
             if (!item.isJsonObject) return@mapNotNull null
             val obj = item.asJsonObject
             val id = obj.string("id") ?: return@mapNotNull null
@@ -55,7 +55,7 @@ object StremioAddonRuntime {
 
     suspend fun streams(manifestUrl: String, type: String, itemId: String): Result<List<StremioPlayableStream>> = runCatching {
         val json = api.getJson(endpoint(manifestUrl, "stream", type, itemId))
-        json.getAsJsonObject("result")?.getAsJsonArray("streams")?.mapNotNull { item ->
+        (json.getAsJsonArray("streams") ?: json.getAsJsonObject("result")?.getAsJsonArray("streams"))?.mapNotNull { item ->
             if (!item.isJsonObject) return@mapNotNull null
             val obj = item.asJsonObject
             val streamUrl = obj.string("url") ?: return@mapNotNull null
