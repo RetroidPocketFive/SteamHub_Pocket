@@ -33,7 +33,7 @@ The Gradle wrapper is not included in this archive; generate it with the Gradle 
 
 ## TMDB configuration
 
-Add the following to the untracked project-root `local.properties`:
+Add the following to the untracked project-root local.properties:
 
 ```properties
 TMDB_READ_ACCESS_TOKEN=your_api_read_access_token
@@ -41,6 +41,16 @@ TMDB_READ_ACCESS_TOKEN=your_api_read_access_token
 
 Do not commit credentials. A token embedded in an APK can be extracted; a public release should use a backend credential proxy.
 
+## Download architecture
+
+The current Media3 download foundation is not yet verified end to end. The approved expansion plan covers direct media downloads, supported HLS/DASH VOD, bounded live capture, audio-only formats and supported-site extraction. These capabilities are planned and must not be represented as implemented until built and tested.
+
+- [Download engine architecture](docs/DOWNLOAD_ENGINE_ARCHITECTURE.md)
+- [Download engine implementation plan](docs/DOWNLOAD_ENGINE_IMPLEMENTATION_PLAN.md)
+- [Current download status and test checklist](docs/DOWNLOADS.md)
+
 ## Legal and source policy
 
-Only integrate sources and download content where the user is authorized and the provider permits it. Do not bypass DRM, paywalls, authentication or download restrictions.
+Only integrate sources and download content where the user is authorized and the provider permits it. Do not bypass DRM, paywalls, authentication or download restrictions. Site extraction is limited to supported, authorized resources; it does not imply universal website compatibility.
+
+The Super Video Downloader repository is a GPL-3.0 research reference only. StreamHub Pocket's plan is to preserve licensing flexibility and independently implement compatible functionality; no GPL-covered source is to be copied or adapted. Review every dependency and its transitive licences before adoption.
