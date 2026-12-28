@@ -160,19 +160,11 @@ class DirectHttpEngine(
 
     private fun startWorker(request: DownloadRequest) {
         val worker = scope.launch(start = CoroutineStart.LAZY) {
-            val running = DownloadJob(request, id, DownloadJobState.RUNNING, currentProgress(request))
-            repository.upsert(running)
             try {
+                repository.upsert(DownloadJob(request, id, DownloadJobState.RUNNING, currentProgress(request)))
                 transferWithRetry(request)
             } catch (cancel: CancellationException) {
-                if (cancelled.contains(request.jobId)) {
-                    repository.upsert(DownloadJob(request, id, DownloadJobState.CANCELLED))
-                } else if (paused.contains(request.jobId)) {
-                    repository.upsert(DownloadJob(request, id, DownloadJobState.PAUSED, currentProgress(request)))
-                } else {
-                    repository.upsert(DownloadJob(request, id, DownloadJobState.FAILED,
-                        currentProgress(request), "interrupted", "The transfer was interrupted."))
-                }
+                // pause() and cancel() persist the final state after cancelAndJoin().
                 throw cancel
             } catch (error: Exception) {
                 repository.upsert(DownloadJob(request, id, DownloadJobState.FAILED,
@@ -258,7 +250,8 @@ class DirectHttpEngine(
                 responseValidator.isNotBlank() && responseValidator == validator &&
                 DirectHttpProtocol.contentRangeStartsAt(it.getHeaderField("Content-Range"), offset)
 
-            if (offset > 0 && !append) {
+            if (offset > 0 && status == HttpURLConnection.HTTP_OK) {
+                // The server ignored Range; restart from the full response rather than append.
                 files.part.delete()
                 offset = 0
             }
