@@ -99,14 +99,14 @@ fun ExtensionsScreen() {
                 }
             }
         } else {
-            Text("\${installed.size} INSTALLED", color = Color.LightGray, style = MaterialTheme.typography.labelMedium)
+            Text("${installed.size} INSTALLED", color = Color.LightGray, style = MaterialTheme.typography.labelMedium)
             installed.toList().forEach { extension -> key(extension.id) {
                 Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF202020))) {
                     Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text(extension.name, color = Color.White, style = MaterialTheme.typography.titleMedium)
-                                Text("\${extension.kind} · v\${extension.version}", color = Color(0xFFE50914), style = MaterialTheme.typography.labelSmall)
+                                Text("${extension.kind} · v${extension.version}", color = Color(0xFFE50914), style = MaterialTheme.typography.labelSmall)
                             }
                             Switch(
                                 modifier = Modifier.focusOutline(),
@@ -136,9 +136,9 @@ fun ExtensionsScreen() {
                                                 )
                                                 persist()
                                             }
-                                            status[extension.id] = "Manifest is valid · \${info.name} v\${info.version}"
+                                            status[extension.id] = "Manifest is valid · ${info.name} v${info.version}"
                                         },
-                                        onFailure = { error -> status[extension.id] = "Update check failed · \${error.message ?: "Invalid manifest"}" }
+                                        onFailure = { error -> status[extension.id] = "Update check failed · ${error.message ?: "Invalid manifest"}" }
                                     )
                                 }
                             }) { Text("Check / update") }
@@ -196,7 +196,7 @@ fun ExtensionsScreen() {
                         scope.launch {
                             ExtensionManifestRepository.inspect(url, selectedKind).fold(
                                 onSuccess = { info ->
-                                    val normalizedUrl = if (url.endsWith("/manifest.json", true)) url else "\${url.trimEnd('/')}/manifest.json"
+                                    val normalizedUrl = if (url.endsWith("/manifest.json", true)) url else "${url.trimEnd('/')}/manifest.json"
                                     installed.add(
                                         InstalledExtension(
                                             id = UUID.randomUUID().toString(), manifestId = info.id,
