@@ -38,7 +38,7 @@ jobs:
       - name: Build debug APK
         run: gradle --no-daemon testDebugUnitTest assembleDebug --stacktrace
         env:
-          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY || vars.TMDB_API_KEY }}
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
