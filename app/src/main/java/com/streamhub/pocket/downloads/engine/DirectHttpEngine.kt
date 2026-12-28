@@ -11,6 +11,7 @@ import com.streamhub.pocket.downloads.api.DownloadResult
 import com.streamhub.pocket.downloads.api.EngineSupport
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -157,7 +158,7 @@ class DirectHttpEngine(
             val running = DownloadJob(request, id, DownloadJobState.RUNNING, currentProgress(request))
             repository.upsert(running)
             try {
-                transfer(request)
+                transferWithRetry(request)
             } catch (cancel: CancellationException) {
                 if (cancelled.contains(request.jobId)) {
                     repository.upsert(DownloadJob(request, id, DownloadJobState.CANCELLED))
@@ -177,6 +178,21 @@ class DirectHttpEngine(
         }
         workers[request.jobId] = worker
         worker.start()
+    }
+
+    private suspend fun transferWithRetry(request: DownloadRequest) {
+        var lastError: IOException? = null
+        repeat(MAX_AUTOMATIC_ATTEMPTS) { attempt ->
+            try {
+                transfer(request)
+                return
+            } catch (error: IOException) {
+                if (error is DownloadHttpException && !error.retryable) throw error
+                lastError = error
+                if (attempt < MAX_AUTOMATIC_ATTEMPTS - 1) delay(RETRY_BASE_DELAY_MILLIS * (1L shl attempt))
+            }
+        }
+        throw lastError ?: IOException("The transfer failed after automatic retries.")
     }
 
     private suspend fun transfer(request: DownloadRequest) = withContext(Dispatchers.IO) {
@@ -242,7 +258,8 @@ class DirectHttpEngine(
                 offset = 0
             }
             if (status != HttpURLConnection.HTTP_OK && status != HttpURLConnection.HTTP_PARTIAL) {
-                throw IOException("The server returned HTTP $status.")
+                val retryable = status == 408 || status == 429 || status in 500..599
+                throw DownloadHttpException("The server returned HTTP $status.", retryable)
             }
             if (status == HttpURLConnection.HTTP_PARTIAL && !append) {
                 throw IOException("The server returned an invalid partial response.")
@@ -331,8 +348,12 @@ class DirectHttpEngine(
     companion object {
         private val REDIRECT_CODES = setOf(301, 302, 303, 307, 308)
         private const val PROGRESS_WRITE_INTERVAL = 512 * 1024L
+        private const val MAX_AUTOMATIC_ATTEMPTS = 3
+        private const val RETRY_BASE_DELAY_MILLIS = 500L
     }
 }
+
+private class DownloadHttpException(message: String, val retryable: Boolean) : IOException(message)
 
 /** Small pure helpers kept visible to JVM unit tests. */
 internal object DirectHttpProtocol {
