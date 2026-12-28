@@ -11,6 +11,7 @@ import com.streamhub.pocket.downloads.api.DownloadResult
 import com.streamhub.pocket.downloads.api.EngineSupport
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -19,6 +20,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
+import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
@@ -63,6 +65,9 @@ class DirectHttpEngine(
         ) return EngineSupport.Unsupported("Direct HTTP supports progressive files and audio only.")
         val uri = runCatching { URL(request.sourceUri) }.getOrNull()
             ?: return EngineSupport.Unsupported("The source URL is invalid.")
+        if (uri.userInfo != null) {
+            return EngineSupport.Unsupported("Credentials must not be embedded in the source URL.")
+        }
         if (uri.protocol != "https" && uri.protocol != "http") {
             return EngineSupport.Unsupported("Only HTTP and HTTPS URLs are supported.")
         }
@@ -147,7 +152,7 @@ class DirectHttpEngine(
     }
 
     private fun startWorker(request: DownloadRequest) {
-        val worker = scope.launch {
+        val worker = scope.launch(start = CoroutineStart.LAZY) {
             val running = DownloadJob(request, id, DownloadJobState.RUNNING, currentProgress(request))
             repository.upsert(running)
             try {
@@ -170,6 +175,7 @@ class DirectHttpEngine(
             }
         }
         workers[request.jobId] = worker
+        worker.start()
     }
 
     private suspend fun transfer(request: DownloadRequest) = withContext(Dispatchers.IO) {
@@ -250,11 +256,7 @@ class DirectHttpEngine(
             var downloaded = offset
             val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
             it.inputStream.use { input ->
-                files.part.outputStream().buffered().use { output ->
-                    if (append) {
-                        // Re-open in append mode below; this branch is intentionally unreachable.
-                        throw IOException("Internal resume stream error.")
-                    }
+                FileOutputStream(files.part, append).buffered().use { output ->
                     var lastPersisted = downloaded
                     while (true) {
                         ensureActiveTransfer(request.jobId)
