@@ -149,7 +149,7 @@ fun SourceManagerContent() {
                                     persist()
                                 }
                             )
-                            TextButton(onClick = {
+                            TextButton(modifier = Modifier.focusOutline(), onClick = {
                                 sources.removeAll { it.id == source.id }
                                 persist()
                             }) { Text("Remove", color = Color(0xFFFF8A80)) }
