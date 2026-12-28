@@ -42,15 +42,15 @@ Exit: clean baseline build; current behaviour and constraints documented; no fea
 
 ### DE-1 — Contracts, policy and persistence (P1)
 
-- [ ] Define typed DownloadRequest, DownloadCapability, DownloadFormat, DownloadJob, DownloadProgress and terminal/error states.
-- [ ] Define DownloadEngine and DownloadEngineRegistry contracts.
-- [ ] Implement deterministic engine selection and explicit unsupported results.
-- [ ] Add source capability and user-authorisation checks before enqueue.
-- [ ] Define credential references and redaction rules; never place raw credentials in worker input.
-- [ ] Define queue persistence and migration from existing Media3 download records.
-- [ ] Add unit tests for routing, state transitions and policy enforcement.
+- [x] Define typed DownloadRequest, DownloadCapability, DownloadFormat, DownloadJob, DownloadProgress and terminal/error states.
+- [x] Define DownloadEngine and DownloadEngineRegistry contracts.
+- [x] Implement deterministic engine selection and explicit unsupported results.
+- [x] Add source capability and user-authorisation checks before enqueue.
+- [x] Define opaque credential references and reject credentials over HTTP; never place raw credentials in worker input.
+- [ ] Define queue persistence implementation and migration from existing Media3 download records (repository interface only so far).
+- [x] Add unit tests for engine selection and policy enforcement; state-transition tests remain pending.
 
-Exit: contracts compile and are unit-tested; existing download records remain visible or a safe migration path is documented.
+Exit: contracts, registry and policy compile; unit-test CI is being enabled. Existing Media3 records are not yet migrated into the common repository.
 
 ### DE-2 — Direct HTTP/HTTPS engine (P1)
 
