@@ -35,14 +35,13 @@ class TmdbRepository(
     }
 }
 
-
 /** Converts API failures into actionable messages for the discovery screens. */
 fun tmdbErrorMessage(error: Throwable): String {
     val httpError = error as? HttpException
     return when (httpError?.code()) {
-        401 -> "TMDB authentication failed (HTTP 401). Set a valid TMDB API Read Access Token (v4) as TMDB_READ_ACCESS_TOKEN, then rebuild the app."
-        403 -> "TMDB denied access (HTTP 403). Check the token's permissions and account status."
+        401 -> "TMDB authentication failed (HTTP 401). Check that TMDB_API_KEY contains a valid 32-character v3 API Key, then rebuild the app."
+        403 -> "TMDB denied access (HTTP 403). Check the API key permissions and account status."
         429 -> "TMDB rate limit reached. Wait a moment and try again."
-        else -> error.message ?: "TMDB request failed. Check your internet connection and token."
+        else -> error.message ?: "TMDB request failed. Check your internet connection and API key."
     }
 }
