@@ -233,7 +233,7 @@ private fun HomeContent(onMovieSelected: (TmdbMovieDto) -> Unit) {
 }
 
 @Composable
-private fun MoviePosterCard(movie: TmdbMovieDto, onClick: () -> Unit) {
+fun MoviePosterCard(movie: TmdbMovieDto, selected: Boolean = false, onClick: () -> Unit) {
     var isFocused by remember { mutableStateOf(false) }
     Card(
         modifier = Modifier
@@ -242,8 +242,8 @@ private fun MoviePosterCard(movie: TmdbMovieDto, onClick: () -> Unit) {
             .onFocusChanged { isFocused = it.isFocused }
             .clickable(onClick = onClick)
             .border(
-                width = if (isFocused) 2.dp else 0.dp,
-                color = if (isFocused) AccentRed else Color.Transparent,
+                width = if (isFocused || selected) 2.dp else 0.dp,
+                color = if (isFocused || selected) AccentRed else Color.Transparent,
                 shape = RoundedCornerShape(12.dp)
             )
             .focusable(),
