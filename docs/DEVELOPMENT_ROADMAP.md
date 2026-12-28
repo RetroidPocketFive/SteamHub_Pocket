@@ -13,7 +13,8 @@ Primary target: Retroid Pocket 5. Android phones and tablets are secondary respo
 - [ ] Landscape home screen with featured title and poster rows
 - [ ] D-pad / analog focus navigation
 - [ ] A / B / Start / Select behavior
-- [ ] Search and settings screens
+- [x] TMDB movie search screen with debounced queries and detail navigation
+- [ ] Settings screens
 - [ ] Controller input diagnostic screen
 
 ## Milestone 3 — Metadata
