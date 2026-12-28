@@ -68,7 +68,7 @@ private fun writeInstalled(context: Context, items: List<InstalledExtension>) {
 }
 
 @Composable
-fun ExtensionsScreen() {
+fun ExtensionsScreen(onPlay: (String, Map<String, String>) -> Unit = { _, _ -> }) {
     val context = LocalContext.current
     val installed = remember(context) { mutableStateListOf<InstalledExtension>().apply { addAll(readInstalled(context)) } }
     val scope = rememberCoroutineScope()
@@ -119,6 +119,9 @@ fun ExtensionsScreen() {
                             )
                         }
                         if (extension.description.isNotBlank()) Text(extension.description, color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                        if (extension.kind == ExtensionManifestRepository.KIND_STREMIO) {
+                            StremioAddonRuntimePanel(extension, onPlay)
+                        }
                         extension.capabilities.forEach { Text("• $it", color = Color(0xFFBBBBBB), style = MaterialTheme.typography.bodySmall) }
                         Text(extension.manifestUrl, color = Color(0xFF888888), style = MaterialTheme.typography.bodySmall)
                         status[extension.id]?.let { Text(it, color = Color(0xFFFFB74D), style = MaterialTheme.typography.bodySmall) }
@@ -218,6 +221,108 @@ fun ExtensionsScreen() {
             dismissButton = {
                 TextButton(modifier = Modifier.focusOutline(), enabled = !isInstalling, onClick = { showInstallDialog = false; validationError = null }) { Text("Cancel") }
             }
+        )
+    }
+}
+
+
+@Composable
+private fun StremioAddonRuntimePanel(
+    extension: InstalledExtension,
+    onPlay: (String, Map<String, String>) -> Unit
+) {
+    var mediaType by remember(extension.id) { mutableStateOf("movie") }
+    var catalogId by remember(extension.id) { mutableStateOf("top") }
+    var selectedItemId by remember(extension.id) { mutableStateOf("") }
+    var runtimeMessage by remember(extension.id) { mutableStateOf("") }
+    var catalogItems by remember(extension.id) { mutableStateOf<List<StremioCatalogItem>>(emptyList()) }
+    var playableStreams by remember(extension.id) { mutableStateOf<List<StremioPlayableStream>>(emptyList()) }
+    var busy by remember(extension.id) { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("STREMIO CATALOG & STREAM TEST", color = Color.White, style = MaterialTheme.typography.labelMedium)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                modifier = Modifier.weight(1f),
+                value = mediaType,
+                onValueChange = { mediaType = it; runtimeMessage = "" },
+                label = { Text("Type") },
+                singleLine = true
+            )
+            OutlinedTextField(
+                modifier = Modifier.weight(1f),
+                value = catalogId,
+                onValueChange = { catalogId = it; runtimeMessage = "" },
+                label = { Text("Catalog ID") },
+                singleLine = true
+            )
+        }
+        Button(
+            modifier = Modifier.focusOutline(),
+            enabled = !busy && extension.enabled && mediaType.isNotBlank() && catalogId.isNotBlank(),
+            onClick = {
+                busy = true
+                runtimeMessage = "Loading catalog…"
+                playableStreams = emptyList()
+                scope.launch {
+                    StremioAddonRuntime.catalog(extension.manifestUrl, mediaType.trim(), catalogId.trim()).fold(
+                        onSuccess = { items ->
+                            catalogItems = items
+                            runtimeMessage = if (items.isEmpty()) "Catalog returned no items." else "Loaded ${items.size} catalog items."
+                        },
+                        onFailure = { error -> runtimeMessage = "Catalog failed: ${error.message ?: "request error"}" }
+                    )
+                    busy = false
+                }
+            }
+        ) { Text("Load catalog") }
+
+        catalogItems.take(12).forEach { item ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text(item.name, color = Color.White, style = MaterialTheme.typography.bodyMedium)
+                    Text(listOfNotNull(item.type, item.releaseInfo, item.id).joinToString(" · "), color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                }
+                TextButton(
+                    modifier = Modifier.focusOutline(),
+                    enabled = !busy,
+                    onClick = {
+                        selectedItemId = item.id
+                        busy = true
+                        runtimeMessage = "Looking for streams for ${item.name}…"
+                        scope.launch {
+                            StremioAddonRuntime.streams(extension.manifestUrl, item.type, item.id).fold(
+                                onSuccess = { streams ->
+                                    playableStreams = streams
+                                    runtimeMessage = if (streams.isEmpty()) "No direct playable HTTP(S) streams returned for ${item.name}." else "${streams.size} direct streams available."
+                                },
+                                onFailure = { error -> runtimeMessage = "Stream request failed: ${error.message ?: "request error"}" }
+                            )
+                            busy = false
+                        }
+                    }
+                ) { Text("Find streams") }
+            }
+        }
+        if (selectedItemId.isNotBlank() && playableStreams.isNotEmpty()) {
+            Text("AVAILABLE STREAMS", color = Color.White, style = MaterialTheme.typography.labelMedium)
+            playableStreams.forEach { stream ->
+                Button(
+                    modifier = Modifier.fillMaxWidth().focusOutline(),
+                    enabled = !busy && extension.enabled,
+                    onClick = { onPlay(stream.url, emptyMap()) }
+                ) { Text("▶  ${stream.title}", maxLines = 1) }
+                stream.description?.let { Text(it, color = Color.LightGray, style = MaterialTheme.typography.bodySmall) }
+            }
+        }
+        if (runtimeMessage.isNotBlank()) {
+            Text(runtimeMessage, color = Color(0xFFFFB74D), style = MaterialTheme.typography.bodySmall)
+        }
+        Text(
+            "Catalog IDs vary by add-on. Enter a catalog ID declared by its manifest. Only direct HTTP(S) stream URLs are sent to the player; external links and torrent/hash-only results are not handled here.",
+            color = Color(0xFF999999),
+            style = MaterialTheme.typography.bodySmall
         )
     }
 }
