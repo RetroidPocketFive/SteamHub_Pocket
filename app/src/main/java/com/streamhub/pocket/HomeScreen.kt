@@ -4,7 +4,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import android.view.KeyEvent
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -14,6 +16,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.activity.compose.BackHandler
@@ -45,8 +50,11 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.streamhub.pocket.downloads.DownloadSettings
+import com.streamhub.pocket.downloads.DownloadsScreen
 import com.streamhub.pocket.data.remote.TmdbMovieDto
 import com.streamhub.pocket.data.repository.TmdbRepository
+import com.streamhub.pocket.data.repository.tmdbErrorMessage
 import com.streamhub.pocket.sources.SourceManagerContent
 import kotlinx.coroutines.delay
 
@@ -58,13 +66,37 @@ private val MutedText = Color(0xFFB8B8B8)
 fun StreamHubHomeScreen() {
     var selectedTab by remember { mutableStateOf("Home") }
     var selectedMovie by remember { mutableStateOf<TmdbMovieDto?>(null) }
+    var browserUrl by remember { mutableStateOf<String?>(null) }
+    var playingUrl by remember { mutableStateOf<String?>(null) }
+    var playingOffline by remember { mutableStateOf(false) }
+    var headers by remember { mutableStateOf(emptyMap<String, String>()) }
+    val searchState = remember { SearchState() }
     val homeTabFocusRequester = remember { FocusRequester() }
+    val tabs = listOf("Home", "Search", "Downloads", "Sources", "Settings")
 
-    LaunchedEffect(Unit) {
-        homeTabFocusRequester.requestFocus()
+    LaunchedEffect(Unit) { homeTabFocusRequester.requestFocus() }
+    BackHandler(enabled = selectedMovie != null || selectedTab != "Home") {
+        if (selectedMovie != null) selectedMovie = null else selectedTab = "Home"
     }
-    BackHandler(enabled = selectedMovie != null) {
-        selectedMovie = null
+
+    val url = playingUrl
+    if (url != null) {
+        PlayerScreen(url, playingOffline, headers, onBack = { playingUrl = null })
+        return
+    }
+    val site = browserUrl
+    if (site != null) {
+        SourceBrowser(
+            initialUrl = site,
+            onBack = { browserUrl = null },
+            onPageChange = { browserUrl = it },
+            onPlay = { link, extra ->
+                headers = extra
+                playingOffline = false
+                playingUrl = link
+            }
+        )
+        return
     }
 
     Surface(
@@ -106,40 +138,57 @@ fun StreamHubHomeScreen() {
             }
 
             Spacer(Modifier.height(18.dp))
-
             Row(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                listOf("Home", "Search", "Sources", "Settings").forEach { tab ->
+                tabs.forEach { tab ->
                     Button(
-                        modifier = if (tab == "Home") Modifier.focusRequester(homeTabFocusRequester) else Modifier,
-                        onClick = { selectedTab = tab },
+                        modifier = (if (tab == "Home") Modifier.focusRequester(homeTabFocusRequester) else Modifier)
+                            .focusOutline(),
+                        onClick = {
+                            selectedTab = tab
+                            selectedMovie = null
+                        },
                         colors = ButtonDefaults.buttonColors(
                             containerColor = if (selectedTab == tab) AccentRed else Panel,
                             contentColor = Color.White
                         ),
                         shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Text(tab, fontWeight = FontWeight.SemiBold)
-                    }
+                    ) { Text(tab, fontWeight = FontWeight.SemiBold) }
                 }
             }
 
             Spacer(Modifier.height(22.dp))
-
-            if (selectedMovie != null) {
-                MovieDetailsContent(movie = selectedMovie!!, onBack = { selectedMovie = null })
-            } else when (selectedTab) {
-                "Home" -> HomeContent(onMovieSelected = { selectedMovie = it })
-                "Search" -> SearchContent(onMovieSelected = { selectedMovie = it })
-                "Sources" -> SourceManagerContent()
-                "Settings" -> SettingsContent()
+            val movie = selectedMovie
+            when {
+                movie != null -> MovieDetailsContent(movie = movie, onBack = { selectedMovie = null })
+                selectedTab == "Home" -> HomeContent(onMovieSelected = { selectedMovie = it })
+                selectedTab == "Search" -> SearchContent(
+                    searchState,
+                    lastMovieId = null,
+                    onMovieSelected = { selectedMovie = it }
+                )
+                selectedTab == "Downloads" -> DownloadsScreen(
+                    modifier = Modifier.weight(1f),
+                    onPlay = { id ->
+                        headers = emptyMap()
+                        playingOffline = true
+                        playingUrl = id
+                    }
+                )
+                selectedTab == "Sources" -> Column(
+                    modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
+                ) {
+                    SourcesContent(onBrowse = { browserUrl = it })
+                    SourceManagerContent()
+                }
+                selectedTab == "Settings" -> SettingsContent()
             }
 
             Spacer(Modifier.weight(1f))
             Text(
-                text = "STREAMHUB POCKET  •  DEVELOPMENT BUILD 0.1.0",
+                text = "STREAMHUB POCKET  •  DEVELOPMENT BUILD 0.4.2",
                 color = Color(0xFF777777),
                 fontSize = 10.sp
             )
@@ -163,7 +212,7 @@ private fun HomeContent(onMovieSelected: (TmdbMovieDto) -> Unit) {
                 movies = it
                 errorMessage = if (it.isEmpty()) "TMDB returned no popular movies." else null
             }.onFailure {
-                errorMessage = it.message ?: "Unable to load movies. Check your connection and TMDB token."
+                errorMessage = tmdbErrorMessage(it)
             }
             isLoading = false
         }
@@ -233,7 +282,7 @@ private fun HomeContent(onMovieSelected: (TmdbMovieDto) -> Unit) {
 }
 
 @Composable
-private fun MoviePosterCard(movie: TmdbMovieDto, onClick: () -> Unit) {
+fun MoviePosterCard(movie: TmdbMovieDto, selected: Boolean = false, onClick: () -> Unit) {
     var isFocused by remember { mutableStateOf(false) }
     Card(
         modifier = Modifier
@@ -242,8 +291,8 @@ private fun MoviePosterCard(movie: TmdbMovieDto, onClick: () -> Unit) {
             .onFocusChanged { isFocused = it.isFocused }
             .clickable(onClick = onClick)
             .border(
-                width = if (isFocused) 2.dp else 0.dp,
-                color = if (isFocused) AccentRed else Color.Transparent,
+                width = if (isFocused || selected) 2.dp else 0.dp,
+                color = if (isFocused || selected) AccentRed else Color.Transparent,
                 shape = RoundedCornerShape(12.dp)
             )
             .focusable(),
@@ -344,6 +393,10 @@ private fun SettingsContent() {
             fontSize = 14.sp
         )
         Spacer(Modifier.height(24.dp))
+        Text("DOWNLOADS", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(8.dp))
+        DownloadSettings()
+        Spacer(Modifier.height(24.dp))
         Text("CREDITS", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
         Text(
@@ -372,111 +425,3 @@ private fun PlaceholderContent(title: String, description: String) {
 }
 
 
-@Composable
-private fun SearchContent(onMovieSelected: (TmdbMovieDto) -> Unit) {
-    var query by remember { mutableStateOf("") }
-    var results by remember { mutableStateOf<List<TmdbMovieDto>>(emptyList()) }
-    var isLoading by remember { mutableStateOf(false) }
-    var hasSearched by remember { mutableStateOf(false) }
-    var errorMessage by remember { mutableStateOf<String?>(null) }
-    val searchFocusRequester = remember { FocusRequester() }
-
-    LaunchedEffect(Unit) {
-        searchFocusRequester.requestFocus()
-    }
-
-    LaunchedEffect(query) {
-        val trimmedQuery = query.trim()
-        if (trimmedQuery.isEmpty()) {
-            results = emptyList()
-            errorMessage = null
-            hasSearched = false
-            isLoading = false
-            return@LaunchedEffect
-        }
-
-        delay(400)
-        isLoading = true
-        errorMessage = null
-        val response = TmdbRepository().searchMovies(trimmedQuery)
-        response.onSuccess {
-            results = it
-            hasSearched = true
-        }.onFailure {
-            results = emptyList()
-            errorMessage = it.message ?: "Search failed. Check your connection and TMDB configuration."
-            hasSearched = true
-        }
-        isLoading = false
-    }
-
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Text(
-            text = "FIND YOUR NEXT WATCH",
-            color = Color.White,
-            fontSize = 22.sp,
-            fontWeight = FontWeight.Bold
-        )
-        Spacer(Modifier.height(8.dp))
-        Text(
-            text = "Search the TMDB movie catalogue.",
-            color = MutedText,
-            fontSize = 13.sp
-        )
-        Spacer(Modifier.height(12.dp))
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
-            modifier = Modifier.fillMaxWidth().focusRequester(searchFocusRequester),
-            label = { Text("Movie title") },
-            placeholder = { Text("Try a title, e.g. The Matrix") },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search)
-        )
-        Spacer(Modifier.height(16.dp))
-
-        when {
-            isLoading -> Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                CircularProgressIndicator(
-                    color = AccentRed,
-                    modifier = Modifier.width(20.dp).height(20.dp),
-                    strokeWidth = 2.dp
-                )
-                Text("Searching…", color = MutedText, fontSize = 13.sp)
-            }
-            errorMessage != null -> Text(
-                text = errorMessage ?: "Search failed.",
-                color = Color(0xFFFF8A80),
-                fontSize = 13.sp
-            )
-            results.isNotEmpty() -> {
-                Text(
-                    text = "${results.size} RESULTS",
-                    color = Color.White,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.sp
-                )
-                Spacer(Modifier.height(10.dp))
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(results, key = { it.id }) { movie ->
-                        MoviePosterCard(movie, onClick = { onMovieSelected(movie) })
-                    }
-                }
-            }
-            hasSearched -> Text(
-                text = "No movies found. Try a different title.",
-                color = MutedText,
-                fontSize = 13.sp
-            )
-            else -> Text(
-                text = "Start typing to search movies.",
-                color = MutedText,
-                fontSize = 13.sp
-            )
-        }
-    }
-}

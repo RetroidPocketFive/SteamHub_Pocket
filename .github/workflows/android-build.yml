@@ -33,12 +33,32 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.9'
+          gradle-version: '8.10.2'
 
-      - name: Build debug APK
-        run: gradle --no-daemon assembleDebug --stacktrace
+      - name: Validate TMDB read access token configuration
         env:
-          TMDB_READ_ACCESS_TOKEN: ${{ secrets.TMDB_READ_ACCESS_TOKEN || secrets.TMDB_API_KEY }}
+          TMDB_READ_ACCESS_TOKEN: ${{ secrets.TMDB_READ_ACCESS_TOKEN || vars.TMDB_READ_ACCESS_TOKEN }}
+        run: |
+          if [ -z "$TMDB_READ_ACCESS_TOKEN" ]; then
+            echo "::error::TMDB_READ_ACCESS_TOKEN is missing. Add it under Settings > Secrets and variables > Actions (as a secret or variable)."
+            exit 1
+          fi
+          echo "TMDB v4 read access token configuration: present."
+
+      - name: Verify TMDB token against the live API
+        env:
+          TMDB_READ_ACCESS_TOKEN: ${{ secrets.TMDB_READ_ACCESS_TOKEN || vars.TMDB_READ_ACCESS_TOKEN }}
+        run: |
+          status=$(curl --silent --show-error --output /dev/null --write-out "%{http_code}" --header "Authorization: Bearer $TMDB_READ_ACCESS_TOKEN" --header "accept: application/json" "https://api.themoviedb.org/3/movie/popular?page=1")
+          if [ "$status" != "200" ]; then
+            echo "::error::TMDB rejected TMDB_READ_ACCESS_TOKEN (HTTP $status). Use the v4 Read Access Token, not the short v3 API key. The token value is not printed."
+            exit 1
+          fi
+          echo "TMDB authentication verified successfully."
+      - name: Build debug APK
+        run: gradle --no-daemon testDebugUnitTest assembleDebug --stacktrace
+        env:
+          TMDB_READ_ACCESS_TOKEN: ${{ secrets.TMDB_READ_ACCESS_TOKEN || vars.TMDB_READ_ACCESS_TOKEN }}
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4

@@ -14,9 +14,8 @@ val tmdbReadAccessToken = (
     localProperties.getProperty("TMDB_READ_ACCESS_TOKEN")
         ?: providers.gradleProperty("TMDB_READ_ACCESS_TOKEN").orNull
         ?: System.getenv("TMDB_READ_ACCESS_TOKEN")
-        ?: System.getenv("TMDB_API_KEY")
         ?: ""
-).replace("\\", "\\\\").replace("\"", "\\\"")
+).trim().replace("\\", "\\\\").replace("\"", "\\\"")
 
 android {
     namespace = "com.streamhub.pocket"
@@ -26,8 +25,8 @@ android {
         applicationId = "com.streamhub.pocket"
         minSdk = 26
         targetSdk = 35
-        versionCode = 6
-        versionName = "0.4.1"
+        versionCode = 7
+        versionName = "0.4.2"
         buildConfigField("String", "TMDB_READ_ACCESS_TOKEN", "\"$tmdbReadAccessToken\"")
     }
 

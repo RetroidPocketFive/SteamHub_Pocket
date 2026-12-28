@@ -8,8 +8,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import com.streamhub.pocket.focusOutline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -22,6 +21,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.Switch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -67,7 +67,7 @@ private fun saveSources(context: Context, sources: List<StreamSource>) {
 
 private fun isValidSourceUrl(value: String): Boolean = runCatching {
     val uri = URI(value.trim())
-    (uri.scheme == "https" || uri.scheme == "http") && !uri.host.isNullOrBlank()
+    uri.scheme == "https" && !uri.host.isNullOrBlank()
 }.getOrDefault(false)
 
 @Composable
@@ -93,7 +93,7 @@ fun SourceManagerContent() {
             color = Color.LightGray
         )
         Spacer(Modifier.height(14.dp))
-        Button(onClick = { showAddDialog = true }) { Text("＋  Add source or add-on") }
+        Button(onClick = { showAddDialog = true }, modifier = Modifier.focusOutline()) { Text("＋  Add source or add-on") }
         Spacer(Modifier.height(12.dp))
 
         if (sources.isEmpty()) {
@@ -107,8 +107,8 @@ fun SourceManagerContent() {
         } else {
             Text("${sources.size} CONFIGURED", color = Color.LightGray, style = MaterialTheme.typography.labelMedium)
             Spacer(Modifier.height(8.dp))
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(sources, key = { it.id }) { source ->
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                sources.toList().forEach { source -> key(source.id) {
                     Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF202020))) {
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
@@ -122,7 +122,7 @@ fun SourceManagerContent() {
                                     Text(status, color = if (status.startsWith("Valid")) Color(0xFF81C784) else Color(0xFFFFB74D), style = MaterialTheme.typography.bodySmall)
                                 }
                             }
-                            TextButton(onClick = {
+                            TextButton(modifier = Modifier.focusOutline(), onClick = {
                                 if (source.kind != "Add-on manifest") {
                                     checkStates[source.id] = "This source type needs its own adapter."
                                 } else {
@@ -141,6 +141,7 @@ fun SourceManagerContent() {
                                 }
                             }) { Text("Check") }
                             Switch(
+                                modifier = Modifier.focusOutline(),
                                 checked = source.enabled,
                                 onCheckedChange = { enabled ->
                                     val index = sources.indexOfFirst { it.id == source.id }
@@ -148,13 +149,13 @@ fun SourceManagerContent() {
                                     persist()
                                 }
                             )
-                            TextButton(onClick = {
+                            TextButton(modifier = Modifier.focusOutline(), onClick = {
                                 sources.removeAll { it.id == source.id }
                                 persist()
                             }) { Text("Remove", color = Color(0xFFFF8A80)) }
                         }
                     }
-                }
+                } }
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -176,7 +177,7 @@ fun SourceManagerContent() {
                     Text("Source type", style = MaterialTheme.typography.labelLarge)
                     listOf("Add-on manifest", "Source repository", "Website adapter").forEach { kind ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            RadioButton(selected = sourceKind == kind, onClick = { sourceKind = kind })
+                            RadioButton(modifier = Modifier.focusOutline(), selected = sourceKind == kind, onClick = { sourceKind = kind })
                             Text(kind)
                         }
                     }
@@ -184,12 +185,12 @@ fun SourceManagerContent() {
                 }
             },
             confirmButton = {
-                Button(onClick = {
+                Button(modifier = Modifier.focusOutline(), onClick = {
                     val name = sourceName.trim()
                     val url = sourceUrl.trim()
                     when {
                         name.isBlank() -> validationError = "Enter a name."
-                        !isValidSourceUrl(url) -> validationError = "Enter a valid HTTP or HTTPS URL."
+                        !isValidSourceUrl(url) -> validationError = "Enter a valid HTTPS URL."
                         sources.any { it.url.equals(url, ignoreCase = true) } -> validationError = "This URL is already added."
                         else -> {
                             sources.add(StreamSource(UUID.randomUUID().toString(), name, url, sourceKind))
@@ -203,7 +204,7 @@ fun SourceManagerContent() {
                     }
                 }) { Text("Add") }
             },
-            dismissButton = { TextButton(onClick = { showAddDialog = false; validationError = null }) { Text("Cancel") } }
+            dismissButton = { TextButton(modifier = Modifier.focusOutline(), onClick = { showAddDialog = false; validationError = null }) { Text("Cancel") } }
         )
     }
 }

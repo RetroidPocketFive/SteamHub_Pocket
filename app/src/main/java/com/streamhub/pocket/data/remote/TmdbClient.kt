@@ -9,15 +9,15 @@ object TmdbClient {
     private const val BASE_URL = "https://api.themoviedb.org/3/"
 
     val api: TmdbApi by lazy {
-        val token = BuildConfig.TMDB_READ_ACCESS_TOKEN
-        require(token.isNotBlank()) {
+        val readAccessToken = BuildConfig.TMDB_READ_ACCESS_TOKEN
+        require(readAccessToken.isNotBlank()) {
             "TMDB is not configured. Add TMDB_READ_ACCESS_TOKEN to your local.properties file."
         }
 
         val httpClient = OkHttpClient.Builder()
             .addInterceptor { chain ->
                 val request = chain.request().newBuilder()
-                    .header("Authorization", "Bearer $token")
+                    .header("Authorization", "Bearer $readAccessToken")
                     .header("accept", "application/json")
                     .build()
                 chain.proceed(request)
