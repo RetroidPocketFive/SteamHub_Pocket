@@ -14,7 +14,8 @@ A native Android streaming-app project built with Kotlin and Jetpack Compose.
 
 ## Project status
 
-This repository is being rebuilt in small, verifiable milestones. The current commit is the initial Android application scaffold. Features listed as planned are not yet implemented.
+In development and not yet verified on a device. Player, downloads, browser and TMDB search are written; plugins are not.
+To build without Android Studio, see `docs/BUILD_ON_GITHUB.md`.
 
 ## Requirements
 
