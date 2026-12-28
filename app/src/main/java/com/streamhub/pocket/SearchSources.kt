@@ -41,7 +41,7 @@ fun SearchContent(state: SearchState, lastMovieId: Int?, onMovieSelected: (TmdbM
         }
         if (query == state.searched) return@LaunchedEffect
         delay(400)
-        if (BuildConfig.TMDB_READ_ACCESS_TOKEN.isBlank()) {
+        if (BuildConfig.TMDB_API_KEY.isBlank()) {
             state.message = "Add your TMDB token and rebuild the app."
             return@LaunchedEffect
         }
