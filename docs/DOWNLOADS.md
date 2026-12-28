@@ -1,6 +1,6 @@
 # Downloads
 
-Status: the existing Media3 foundation remains unverified end to end on the Retroid Pocket 5. On feature/download-engine-expansion, engine-neutral contracts, fail-closed source policy, deterministic engine selection and coordinator routing have now been added. Direct-file and extraction engines are not implemented yet.
+Status: the existing Media3 foundation remains unverified end to end on the Retroid Pocket 5. On feature/download-engine-expansion, engine-neutral contracts, fail-closed source policy, deterministic engine selection and coordinator routing have now been added. A first standalone progressive HTTP(S) engine now exists on the feature branch. It supports validator-gated Range resume, manual bounded redirects, transient retry/backoff and in-process pause/resume/cancel. It is not yet connected to the app's active download queue; durable job rehydration and end-to-end transfer tests remain outstanding. Site extraction is not implemented.
 
 ## Current implementation snapshot
 
@@ -54,4 +54,4 @@ The Super Video Downloader repository is a feature/behaviour research reference 
 - [ ] Verify low-storage and network-loss behaviour.
 - [ ] Verify controller navigation throughout the download UI.
 
-Target capabilities remain planned until their engines are implemented and tested. The new contracts and policy have unit tests; CI is being updated to execute those tests as part of the build.
+Target capabilities remain planned until their engines are implemented and tested. The contracts, policy, engine selection and initial HTTP Range parsing have JVM unit tests. CI runs unit tests before APK assembly; the latest DE-2 CI result is pending.
