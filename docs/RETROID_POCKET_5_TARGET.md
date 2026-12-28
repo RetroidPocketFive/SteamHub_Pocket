@@ -34,7 +34,7 @@ Use Android key and motion events / Compose focus APIs rather than assuming a sp
 
 ## Storage
 
-The TF/microSD slot is a target requirement. Use Android's Storage Access Framework for user-selected removable-storage locations rather than hard-coded filesystem paths. Confirm the selected document tree remains writable before a download begins.
+The TF/microSD slot is a target requirement. Downloads use internal storage or the app's own folder on the SD card. See DOWNLOADS.md.
 
 ## Acceptance checks
 
@@ -43,5 +43,5 @@ The TF/microSD slot is a target requirement. Use Android's Storage Access Framew
 3. Focus is always visible and never gets trapped.
 4. Back navigation behaves consistently.
 5. Playback controls work with physical buttons and touchscreen.
-6. SD-card folder selection and write access are verified on device.
+6. SD-card downloads and write access are verified on device.
 7. UI remains usable at the device's 1920x1080 output resolution and when Android display scaling changes.

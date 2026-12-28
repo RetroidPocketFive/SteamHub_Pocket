@@ -17,13 +17,14 @@ Primary target: Retroid Pocket 5. Android phones and tablets are secondary respo
 - [ ] Controller input diagnostic screen
 
 ## Milestone 3 — Metadata
-- [ ] TMDB search and detail models
-- [ ] Poster and backdrop loading with caching
+- [x] Popular movies and details view
+- [ ] TMDB search screen (API layer exists)
+- [x] Poster loading with Coil
 - [ ] Local configuration for API credentials; no secrets committed
 
 ## Milestone 4 — Playback
-- [ ] Media3 player screen
-- [ ] Gamepad playback controls
+- [x] Media3 player screen (not yet tested on device)
+- [x] Gamepad playback controls (not yet tested on device)
 - [ ] Subtitle and audio track selection
 - [ ] Playback compatibility testing on device
 

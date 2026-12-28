@@ -1,29 +1,15 @@
 # Controller navigation
 
-## Current implementation
+- Home tab has initial focus; a white outline shows focus.
+- Poster: one focus target. Confirm opens details with Back focused.
+- Back returns to the same poster, or from another tab to Home.
 
-- The Home tab receives initial keyboard/controller focus when the home screen opens.
-- Navigation tabs are Material 3 buttons and participate in Compose focus traversal.
-- Directional navigation is delegated to Android/Compose focus search.
-- Touch interaction remains available.
-- The app does not hard-code Xbox or Retro face-button labels or positions.
+## Check on the Retroid Pocket 5 (not yet run)
+1. D-pad across tabs and posters; one press per move.
+2. Open a movie, move down to scroll the synopsis, press Back.
+3. Switch tabs while details are open.
+4. Repeat with touch and with the other Retroid button layout.
 
-## Retroid Pocket 5 validation checklist
-
-Test on the device in both system controller layouts:
-
-1. Open StreamHub Pocket and confirm Home is visibly focused.
-2. Use the D-pad to move across Home, Search, Sources and Settings.
-3. Press the system-mapped confirm button to open the focused section.
-4. Use the system-mapped Back button to return or leave the section.
-5. Repeat with the other Retroid controller layout selected.
-6. Repeat with touchscreen input.
-
-## Current limitations
-
-- Search, Sources and Settings are placeholder screens.
-- Content tiles are informational and are not yet selectable.
-- Analog-stick focus navigation and long-press behavior have not been verified on hardware.
-- No Retroid Pocket 5 build or input test has been run yet.
-
-The active Retroid system mapping remains the source of truth. Avoid adding a second app-level A/B swap unless device testing reveals a concrete compatibility issue.
+## Player (0.2.0)
+- L1/R1 switch tabs; L2/R2 skip back and forward in the player.
+- Test: Settings > Play test video. Skip once per trigger press, pause, press Back, leave the app and return.
