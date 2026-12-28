@@ -24,6 +24,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -35,6 +37,7 @@ import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import java.net.URI
 import java.util.UUID
+import kotlinx.coroutines.launch
 
 private const val PREFS_NAME = "streamhub_sources"
 private const val SOURCES_KEY = "configured_sources"
@@ -76,6 +79,8 @@ fun SourceManagerContent() {
     var sourceUrl by remember { mutableStateOf("") }
     var sourceKind by remember { mutableStateOf("Add-on manifest") }
     var validationError by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    val checkStates = remember { mutableStateMapOf<String, String>() }
 
     fun persist() = saveSources(context, sources.toList())
 
@@ -113,7 +118,28 @@ fun SourceManagerContent() {
                                 Text(source.name, color = Color.White, style = MaterialTheme.typography.titleMedium)
                                 Text(source.kind, color = Color(0xFFE50914), style = MaterialTheme.typography.labelSmall)
                                 Text(source.url, color = Color.LightGray, style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                                checkStates[source.id]?.let { status ->
+                                    Text(status, color = if (status.startsWith("Valid")) Color(0xFF81C784) else Color(0xFFFFB74D), style = MaterialTheme.typography.bodySmall)
+                                }
                             }
+                            TextButton(onClick = {
+                                if (source.kind != "Add-on manifest") {
+                                    checkStates[source.id] = "This source type needs its own adapter."
+                                } else {
+                                    checkStates[source.id] = "Checking manifest…"
+                                    scope.launch {
+                                        val result = StremioAddonRepository.inspect(source.url)
+                                        checkStates[source.id] = result.fold(
+                                            onSuccess = { checked ->
+                                                "Valid · " + checked.manifest.name + " v" + checked.manifest.version + " · " + checked.catalogCount + " catalogs · stream " + if (checked.supportsStream) "yes" else "no"
+                                            },
+                                            onFailure = { error ->
+                                                "Check failed · " + (error.message ?: "Invalid add-on")
+                                            }
+                                        )
+                                    }
+                                }
+                            }) { Text("Check") }
                             Switch(
                                 checked = source.enabled,
                                 onCheckedChange = { enabled ->
