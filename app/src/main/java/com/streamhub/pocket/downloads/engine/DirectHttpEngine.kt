@@ -129,10 +129,12 @@ class DirectHttpEngine(
         cancelled.add(jobId)
         paused.remove(jobId)
         workers[jobId]?.cancelAndJoin()
-        val files = filesFor(request) ?: return false
-        withContext(Dispatchers.IO) {
-            files.part.delete()
-            files.metadata.delete()
+        val files = filesFor(request)
+        if (files != null) {
+            withContext(Dispatchers.IO) {
+                files.part.delete()
+                files.metadata.delete()
+            }
         }
         workers.remove(jobId)
         requests.remove(jobId)
@@ -262,7 +264,11 @@ class DirectHttpEngine(
                 throw DownloadHttpException("The server returned HTTP $status.", retryable)
             }
             if (status == HttpURLConnection.HTTP_PARTIAL && !append) {
-                throw IOException("The server returned an invalid partial response.")
+                throw DownloadHttpException("The server returned an invalid partial response.", false)
+            }
+            val contentType = it.contentType.orEmpty().lowercase()
+            if (contentType.startsWith("text/html")) {
+                throw DownloadHttpException("The URL returned a web page, not a downloadable media file.", false)
             }
             if (status == HttpURLConnection.HTTP_OK && offset == 0L && it.getHeaderField("Content-Range") != null) {
                 throw IOException("The server returned an unexpected partial range.")
@@ -324,6 +330,8 @@ class DirectHttpEngine(
             .digest(request.jobId.toByteArray()).joinToString("") { "%02x".format(it) }
         val title = request.title.replace(Regex("[^A-Za-z0-9._ -]"), "_")
             .trim().take(64).ifBlank { "download" }
+        if (!root.exists() && !root.mkdirs()) return null
+        if (!root.isDirectory || !root.canWrite()) return null
         return TransferFiles(root, File(root, "$title-$safeId.part"),
             File(root, "$title-$safeId.resume"), File(root, "$title-$safeId"))
     }
