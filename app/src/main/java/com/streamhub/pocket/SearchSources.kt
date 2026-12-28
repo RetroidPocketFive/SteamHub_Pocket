@@ -8,9 +8,13 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.ui.unit.dp
 import com.streamhub.pocket.data.remote.TmdbMovieDto
 import com.streamhub.pocket.data.repository.TmdbRepository
+import com.streamhub.pocket.data.repository.tmdbErrorMessage
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 
@@ -24,6 +28,8 @@ class SearchState {
 
 @Composable
 fun SearchContent(state: SearchState, lastMovieId: Int?, onMovieSelected: (TmdbMovieDto) -> Unit) {
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
     // Debounce input; LaunchedEffect cancels the previous request when the query changes.
     LaunchedEffect(state.query) {
         val query = state.query.trim()
@@ -49,7 +55,7 @@ fun SearchContent(state: SearchState, lastMovieId: Int?, onMovieSelected: (TmdbM
         }.onFailure {
             state.results = emptyList()
             state.searched = ""
-            state.message = it.message ?: "Search failed."
+            state.message = tmdbErrorMessage(it)
         }
     }
 
@@ -59,6 +65,10 @@ fun SearchContent(state: SearchState, lastMovieId: Int?, onMovieSelected: (TmdbM
         label = { Text("Movie title") },
         singleLine = true,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = {
+            keyboardController?.hide()
+            focusManager.clearFocus()
+        }),
         modifier = Modifier.fillMaxWidth()
     )
     state.message?.let { Text(it, Modifier.padding(vertical = 8.dp)) }
