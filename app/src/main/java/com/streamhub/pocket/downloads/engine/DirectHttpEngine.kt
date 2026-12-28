@@ -17,18 +17,17 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
+import java.net.URI
 import java.net.URL
 import java.security.MessageDigest
 import java.util.Properties
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicBoolean
 
 /** Resolves an app-owned destination directory. Implementations must not return arbitrary paths. */
 fun interface DownloadDestinationResolver {
@@ -65,7 +64,7 @@ class DirectHttpEngine(
         if (request.mediaKind != DownloadMediaKind.PROGRESSIVE &&
             request.mediaKind != DownloadMediaKind.AUDIO
         ) return EngineSupport.Unsupported("Direct HTTP supports progressive files and audio only.")
-        val uri = runCatching { URL(request.sourceUri) }.getOrNull()
+        val uri = runCatching { URI(request.sourceUri) }.getOrNull()
             ?: return EngineSupport.Unsupported("The source URL is invalid.")
         if (uri.userInfo != null) {
             return EngineSupport.Unsupported("Credentials must not be embedded in the source URL.")
