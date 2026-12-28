@@ -1,12 +1,16 @@
 package com.streamhub.pocket
 
+import android.view.KeyEvent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
-import android.view.KeyEvent
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,9 +20,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.activity.compose.BackHandler
@@ -28,7 +29,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -45,8 +45,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -56,8 +54,9 @@ import com.streamhub.pocket.data.remote.TmdbMovieDto
 import com.streamhub.pocket.data.repository.TmdbRepository
 import com.streamhub.pocket.data.repository.tmdbErrorMessage
 import com.streamhub.pocket.sources.SourceManagerContent
-import kotlinx.coroutines.delay
 
+private const val TEST_VIDEO =
+    "https://storage.googleapis.com/exoplayer-test-media-0/BigBuckBunny_320x180.mp4"
 private val AccentRed = Color(0xFFE50914)
 private val Panel = Color(0xFF1B1B1B)
 private val MutedText = Color(0xFFB8B8B8)
@@ -66,142 +65,25 @@ private val MutedText = Color(0xFFB8B8B8)
 fun StreamHubHomeScreen() {
     var selectedTab by remember { mutableStateOf("Home") }
     var selectedMovie by remember { mutableStateOf<TmdbMovieDto?>(null) }
-    var browserUrl by remember { mutableStateOf<String?>(null) }
-    var playingUrl by remember { mutableStateOf<String?>(null) }
-    var playingOffline by remember { mutableStateOf(false) }
-    var headers by remember { mutableStateOf(emptyMap<String, String>()) }
-    val searchState = remember { SearchState() }
-    val homeTabFocusRequester = remember { FocusRequester() }
-    val tabs = listOf("Home", "Search", "Downloads", "Sources", "Settings")
-
-    LaunchedEffect(Unit) { homeTabFocusRequester.requestFocus() }
-    BackHandler(enabled = selectedMovie != null || selectedTab != "Home") {
-        if (selectedMovie != null) selectedMovie = null else selectedTab = "Home"
-    }
-
-    val url = playingUrl
-    if (url != null) {
-        PlayerScreen(url, playingOffline, headers, onBack = { playingUrl = null })
-        return
-    }
-    val site = browserUrl
-    if (site != null) {
-        SourceBrowser(
-            initialUrl = site,
-            onBack = { browserUrl = null },
-            onPageChange = { browserUrl = it },
-            onPlay = { link, extra ->
-                headers = extra
-                playingOffline = false
-                playingUrl = link
-            }
-        )
-        return
-    }
-
-    Surface(
-        modifier = Modifier.fillMaxSize(),
-        color = MaterialTheme.colorScheme.background
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 28.dp, vertical = 20.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column {
-                    Text(
-                        text = "STREAMHUB",
-                        color = Color.White,
-                        fontSize = 25.sp,
-                        fontWeight = FontWeight.Black,
-                        letterSpacing = 1.5.sp
-                    )
-                    Text(
-                        text = "POCKET",
-                        color = AccentRed,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 4.sp
-                    )
-                }
-                Text(
-                    text = "RETROID POCKET EDITION",
-                    color = MutedText,
-                    fontSize = 10.sp,
-                    letterSpacing = 1.sp
-                )
-            }
-
-            Spacer(Modifier.height(18.dp))
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                tabs.forEach { tab ->
-                    Button(
-                        modifier = (if (tab == "Home") Modifier.focusRequester(homeTabFocusRequester) else Modifier)
-                            .focusOutline(),
-                        onClick = {
-                            selectedTab = tab
-                            selectedMovie = null
-                        },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = if (selectedTab == tab) AccentRed else Panel,
-                            contentColor = Color.White
-                        ),
-                        shape = RoundedCornerShape(12.dp)
-                    ) { Text(tab, fontWeight = FontWeight.SemiBold) }
-                }
-            }
-
-            Spacer(Modifier.height(22.dp))
-            val movie = selectedMovie
-            when {
-                movie != null -> MovieDetailsContent(movie = movie, onBack = { selectedMovie = null })
-                selectedTab == "Home" -> HomeContent(onMovieSelected = { selectedMovie = it })
-                selectedTab == "Search" -> SearchContent(
-                    searchState,
-                    lastMovieId = null,
-                    onMovieSelected = { selectedMovie = it }
-                )
-                selectedTab == "Downloads" -> DownloadsScreen(
-                    modifier = Modifier.weight(1f),
-                    onPlay = { id ->
-                        headers = emptyMap()
-                        playingOffline = true
-                        playingUrl = id
-                    }
-                )
-                selectedTab == "Sources" -> Column(
-                    modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
-                ) {
-                    SourcesContent(onBrowse = { browserUrl = it })
-                    SourceManagerContent()
-                }
-                selectedTab == "Settings" -> SettingsContent()
-            }
-
-            Spacer(Modifier.weight(1f))
-            Text(
-                text = "STREAMHUB POCKET  •  DEVELOPMENT BUILD 0.4.2",
-                color = Color(0xFF777777),
-                fontSize = 10.sp
-            )
-        }
-    }
-}
-
-@Composable
-private fun HomeContent(onMovieSelected: (TmdbMovieDto) -> Unit) {
+    var lastMovieId by remember { mutableStateOf<Int?>(null) }
     var movies by remember { mutableStateOf<List<TmdbMovieDto>>(emptyList()) }
     var isLoading by remember { mutableStateOf(true) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    val posterListState = rememberLazyListState()
+    val homeTabFocusRequester = remember { FocusRequester() }
+    var playingUrl by remember { mutableStateOf<String?>(null) }
+    var playingOffline by remember { mutableStateOf(false) }
+    var headers by remember { mutableStateOf(emptyMap<String, String>()) }
+    var browserUrl by remember { mutableStateOf<String?>(null) }
+    val searchState = remember { SearchState() }
+    var returnedFromPlayer by remember { mutableStateOf(false) }
 
+    LaunchedEffect(Unit) {
+        homeTabFocusRequester.requestFocus()
+    }
+    BackHandler(enabled = selectedMovie != null || selectedTab != "Home") {
+        if (selectedMovie != null) selectedMovie = null else selectedTab = "Home"
+    }
     LaunchedEffect(Unit) {
         if (BuildConfig.TMDB_READ_ACCESS_TOKEN.isBlank()) {
             isLoading = false
@@ -218,14 +100,99 @@ private fun HomeContent(onMovieSelected: (TmdbMovieDto) -> Unit) {
         }
     }
 
+
+    val url = playingUrl
+    if (url != null) {
+        PlayerScreen(url, playingOffline, headers, onBack = { playingUrl = null; returnedFromPlayer = true })
+        return
+    }
+
+    val site = browserUrl
+    if (site != null) {
+        SourceBrowser(site, onBack = { browserUrl = null }, onPageChange = { browserUrl = it }, onPlay = { link, extra ->
+            headers = extra
+            playingOffline = false
+            playingUrl = link
+        })
+        return
+    }
+
+    val tabs = listOf("Home", "Search", "Downloads", "Sources", "Settings")
+    fun openTab(tab: String) {
+        selectedTab = tab
+        selectedMovie = null
+        lastMovieId = null
+        returnedFromPlayer = false
+    }
+    OnControllerButton { code ->
+        val step = when (code) {
+            KeyEvent.KEYCODE_BUTTON_L1 -> -1
+            KeyEvent.KEYCODE_BUTTON_R1 -> 1
+            else -> 0
+        }
+        if (step != 0) openTab(tabs[(tabs.indexOf(selectedTab) + step).mod(tabs.size)])
+        step != 0
+    }
+
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.background
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 20.dp, vertical = 12.dp)
+        ) {
+            AppHeader(tabs, selectedTab, homeTabFocusRequester, onSelect = { openTab(it) })
+            Spacer(Modifier.height(14.dp))
+            val movie = selectedMovie
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                if (movie != null) {
+                    MovieDetailsContent(movie = movie, onBack = { selectedMovie = null })
+                } else if (selectedTab == "Downloads") {
+                    DownloadsScreen { id -> headers = emptyMap(); playingOffline = true; playingUrl = id }
+                } else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                    when (selectedTab) {
+                        "Home" -> HomeContent(
+                            movies, isLoading, errorMessage, posterListState, lastMovieId,
+                            onMovieSelected = { lastMovieId = it.id; selectedMovie = it }
+                        )
+                        "Search" -> SearchContent(
+                            searchState, lastMovieId,
+                            onMovieSelected = { lastMovieId = it.id; selectedMovie = it }
+                        )
+                        "Sources" -> {
+                            SourcesContent(onBrowse = { browserUrl = it })
+                            SourceManagerContent()
+                        }
+                        "Settings" -> SettingsContent(
+                            takeFocus = returnedFromPlayer,
+                            onPlayTest = { headers = emptyMap(); playingOffline = false; playingUrl = TEST_VIDEO }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeContent(
+    movies: List<TmdbMovieDto>,
+    isLoading: Boolean,
+    errorMessage: String?,
+    listState: LazyListState,
+    lastMovieId: Int?,
+    onMovieSelected: (TmdbMovieDto) -> Unit
+) {
     Column {
         Card(
-            modifier = Modifier.fillMaxWidth().height(150.dp),
+            modifier = Modifier.fillMaxWidth().height(110.dp),
             shape = RoundedCornerShape(18.dp),
             colors = CardDefaults.cardColors(containerColor = Color(0xFF292020))
         ) {
             Column(
-                modifier = Modifier.fillMaxSize().padding(22.dp),
+                modifier = Modifier.fillMaxSize().padding(horizontal = 22.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.Center
             ) {
                 Text(
@@ -272,9 +239,9 @@ private fun HomeContent(onMovieSelected: (TmdbMovieDto) -> Unit) {
                 color = MutedText,
                 fontSize = 13.sp
             )
-            else -> LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            else -> LazyRow(state = listState, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(movies, key = { it.id }) { movie ->
-                    MoviePosterCard(movie, onClick = { onMovieSelected(movie) })
+                    MoviePosterCard(movie, movie.id == lastMovieId, onClick = { onMovieSelected(movie) })
                 }
             }
         }
@@ -282,20 +249,18 @@ private fun HomeContent(onMovieSelected: (TmdbMovieDto) -> Unit) {
 }
 
 @Composable
-fun MoviePosterCard(movie: TmdbMovieDto, selected: Boolean = false, onClick: () -> Unit) {
-    var isFocused by remember { mutableStateOf(false) }
+internal fun MoviePosterCard(movie: TmdbMovieDto, takeFocus: Boolean, onClick: () -> Unit) {
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        if (takeFocus) focusRequester.requestFocus()
+    }
     Card(
         modifier = Modifier
             .width(128.dp)
             .height(190.dp)
-            .onFocusChanged { isFocused = it.isFocused }
-            .clickable(onClick = onClick)
-            .border(
-                width = if (isFocused || selected) 2.dp else 0.dp,
-                color = if (isFocused || selected) AccentRed else Color.Transparent,
-                shape = RoundedCornerShape(12.dp)
-            )
-            .focusable(),
+            .focusRequester(focusRequester)
+            .focusOutline()
+            .clickable(onClick = onClick),
         shape = RoundedCornerShape(12.dp),
         colors = CardDefaults.cardColors(containerColor = Panel)
     ) {
@@ -330,60 +295,57 @@ fun MoviePosterCard(movie: TmdbMovieDto, selected: Boolean = false, onClick: () 
 
 @Composable
 private fun MovieDetailsContent(movie: TmdbMovieDto, onBack: () -> Unit) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Button(
-            onClick = onBack,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = Panel,
-                contentColor = Color.White
-            )
-        ) {
-            Text("Back to movies")
-        }
+    val backFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { backFocus.requestFocus() }
 
-        Spacer(Modifier.height(12.dp))
+    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
         AsyncImage(
-            model = movie.backdropUrl(),
-            contentDescription = movie.title ?: "Movie backdrop",
-            modifier = Modifier.fillMaxWidth().height(190.dp).background(Panel),
+            model = movie.posterUrl(),
+            contentDescription = movie.title ?: "Movie poster",
+            modifier = Modifier.width(150.dp).height(225.dp).background(Panel),
             contentScale = ContentScale.Crop
         )
-        Spacer(Modifier.height(16.dp))
-        Text(
-            text = movie.title ?: "Untitled",
-            color = Color.White,
-            fontSize = 25.sp,
-            fontWeight = FontWeight.Bold
-        )
-        Spacer(Modifier.height(8.dp))
-        Text(
-            text = listOfNotNull(
-                movie.releaseDate?.take(4),
-                movie.voteAverage?.let { "★ ${String.format(java.util.Locale.US, "%.1f", it)} / 10" },
-                movie.originalLanguage?.uppercase()
-            ).joinToString("   •   "),
-            color = AccentRed,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold
-        )
-        Spacer(Modifier.height(14.dp))
-        Text(
-            text = movie.overview?.takeIf { it.isNotBlank() } ?: "No synopsis is available for this title.",
-            color = MutedText,
-            fontSize = 14.sp,
-            lineHeight = 21.sp
-        )
-        Spacer(Modifier.height(16.dp))
-        Text(
-            text = "Playback will become available when a compatible source provides this title.",
-            color = Color(0xFF888888),
-            fontSize = 12.sp
-        )
+        Column(Modifier.weight(1f)) {
+            Button(
+                onClick = onBack,
+                modifier = Modifier.focusRequester(backFocus).focusOutline(),
+                colors = ButtonDefaults.buttonColors(containerColor = Panel, contentColor = Color.White)
+            ) {
+                Text("Back")
+            }
+            Spacer(Modifier.height(8.dp))
+            // Focusable so the D-pad can move down into a long synopsis and scroll it.
+            Column(Modifier.verticalScroll(rememberScrollState()).focusOutline().focusable().padding(6.dp)) {
+                Text(movie.title ?: "Untitled", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    text = listOfNotNull(
+                        movie.releaseDate?.take(4),
+                        movie.voteAverage?.let { "★ ${String.format(java.util.Locale.US, "%.1f", it)} / 10" },
+                        movie.originalLanguage?.uppercase()
+                    ).joinToString("   •   "),
+                    color = AccentRed, fontSize = 13.sp, fontWeight = FontWeight.SemiBold
+                )
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = movie.overview?.takeIf { it.isNotBlank() } ?: "No synopsis is available for this title.",
+                    color = MutedText, fontSize = 14.sp, lineHeight = 21.sp
+                )
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    "Playback will become available when a compatible source provides this title.",
+                    color = Color(0xFF888888), fontSize = 12.sp
+                )
+            }
+        }
     }
 }
 
 @Composable
-private fun SettingsContent() {
+private fun SettingsContent(takeFocus: Boolean, onPlayTest: () -> Unit) {
+    val testFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        if (takeFocus) testFocus.requestFocus()
+    }
     Column(modifier = Modifier.fillMaxWidth().padding(top = 20.dp)) {
         Text("Settings", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(12.dp))
@@ -393,10 +355,19 @@ private fun SettingsContent() {
             fontSize = 14.sp
         )
         Spacer(Modifier.height(24.dp))
+        Button(
+            onClick = onPlayTest,
+            modifier = Modifier.focusRequester(testFocus).focusOutline()
+        ) {
+            Text("Play test video")
+        }
+        Spacer(Modifier.height(24.dp))
         Text("DOWNLOADS", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
         DownloadSettings()
         Spacer(Modifier.height(24.dp))
+        Text("Version 0.4.3 (development)", color = MutedText, fontSize = 12.sp)
+        Spacer(Modifier.height(16.dp))
         Text("CREDITS", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
         Text(
@@ -406,22 +377,3 @@ private fun SettingsContent() {
         )
     }
 }
-
-@Composable
-private fun PlaceholderContent(title: String, description: String) {
-    Column(
-        modifier = Modifier.fillMaxWidth().padding(top = 28.dp)
-    ) {
-        Text(title, color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(10.dp))
-        Text(description, color = MutedText, fontSize = 15.sp)
-        Spacer(Modifier.height(18.dp))
-        Text(
-            text = "This section is part of the next development steps.",
-            color = Color(0xFF858585),
-            fontSize = 12.sp
-        )
-    }
-}
-
-

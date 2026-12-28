@@ -6,7 +6,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -16,7 +16,7 @@ import androidx.compose.ui.unit.dp
 /** Draws a consistent controller-focus ring around interactive Compose controls. */
 fun Modifier.focusOutline(): Modifier = composed {
     var focused by remember { mutableStateOf(false) }
-    val outlineColor = MaterialTheme.colorScheme.primary
+    val outlineColor = Color.White // red would vanish on the selected red tab
     onFocusChanged { focused = it.isFocused }
         .drawWithContent {
             drawContent()
