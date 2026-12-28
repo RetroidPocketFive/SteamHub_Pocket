@@ -1,6 +1,6 @@
 # Downloads
 
-Status: an initial Media3 foundation exists in source; the feature is not yet verified end to end on the Retroid Pocket 5. The expanded engine architecture below is planned, not implemented.
+Status: the existing Media3 foundation remains unverified end to end on the Retroid Pocket 5. On feature/download-engine-expansion, engine-neutral contracts, fail-closed source policy, deterministic engine selection and coordinator routing have now been added. Direct-file and extraction engines are not implemented yet.
 
 ## Current implementation snapshot
 
@@ -54,4 +54,4 @@ The Super Video Downloader repository is a feature/behaviour research reference 
 - [ ] Verify low-storage and network-loss behaviour.
 - [ ] Verify controller navigation throughout the download UI.
 
-Features above remain planned until implemented, built and tested.
+Target capabilities remain planned until their engines are implemented and tested. The new contracts and policy have unit tests; CI is being updated to execute those tests as part of the build.
