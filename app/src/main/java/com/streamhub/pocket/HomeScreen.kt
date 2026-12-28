@@ -54,6 +54,7 @@ import com.streamhub.pocket.downloads.DownloadSettings
 import com.streamhub.pocket.downloads.DownloadsScreen
 import com.streamhub.pocket.data.remote.TmdbMovieDto
 import com.streamhub.pocket.data.repository.TmdbRepository
+import com.streamhub.pocket.data.repository.tmdbErrorMessage
 import com.streamhub.pocket.sources.SourceManagerContent
 import kotlinx.coroutines.delay
 
@@ -211,7 +212,7 @@ private fun HomeContent(onMovieSelected: (TmdbMovieDto) -> Unit) {
                 movies = it
                 errorMessage = if (it.isEmpty()) "TMDB returned no popular movies." else null
             }.onFailure {
-                errorMessage = it.message ?: "Unable to load movies. Check your connection and TMDB token."
+                errorMessage = tmdbErrorMessage(it)
             }
             isLoading = false
         }
