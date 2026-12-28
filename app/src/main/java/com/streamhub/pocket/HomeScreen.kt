@@ -203,9 +203,9 @@ private fun HomeContent(onMovieSelected: (TmdbMovieDto) -> Unit) {
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
-        if (BuildConfig.TMDB_API_KEY.isBlank()) {
+        if (BuildConfig.TMDB_READ_ACCESS_TOKEN.isBlank()) {
             isLoading = false
-            errorMessage = "Add TMDB_API_KEY to local.properties, then rebuild the app."
+            errorMessage = "Add TMDB_READ_ACCESS_TOKEN to local.properties, then rebuild the app."
         } else {
             val result = TmdbRepository().popularMovies()
             result.onSuccess {
