@@ -42,8 +42,8 @@ Features not checked below are planned, not implemented. Hardware-dependent item
 - [ ] Audit current Media3 download implementation and storage lifecycle
 - [x] Define common download request, capability, job and engine contracts
 - [x] Add deterministic engine registry and source permission checks
-- [ ] Implement progressive HTTP/HTTPS direct-file engine
-- [ ] Add safe Range-based resume, redirect/header policy and retry
+- [ ] Integrate the new progressive HTTP/HTTPS engine into the active app queue (engine class exists on the feature branch)
+- [ ] Complete integration tests for Range resume, redirect policy, retry and lifecycle recovery (initial protocol validation and retry logic implemented)
 - [ ] Reconcile queue persistence with existing Media3 download records
 
 ## Milestone 7 — Adaptive media and offline library
@@ -67,7 +67,7 @@ Features not checked below are planned, not implemented. Hardware-dependent item
 ## Milestone 9 — Security, device QA and release
 - [ ] Dependency and transitive licence audit
 - [ ] Verify no GPL-3.0 source has been copied/adapted from the research reference
-- [ ] Automated build, unit and integration tests (unit-test execution added to CI; awaiting first green run)
+- [ ] Automated build, unit and integration tests (CI unit-test execution is enabled; DE-2 CI is pending and transfer integration tests remain outstanding)
 - [ ] Retroid Pocket 5 hardware QA
 - [ ] Internal and SD-card interruption/recovery tests
 - [ ] Signed release APK / AAB
