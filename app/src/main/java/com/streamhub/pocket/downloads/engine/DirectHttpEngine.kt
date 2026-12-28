@@ -10,6 +10,7 @@ import com.streamhub.pocket.downloads.api.DownloadRequest
 import com.streamhub.pocket.downloads.api.DownloadResult
 import com.streamhub.pocket.downloads.api.EngineSupport
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -107,7 +108,7 @@ class DirectHttpEngine(
         val request = requests[jobId] ?: return false
         if (!workers.containsKey(jobId)) return false
         paused.add(jobId)
-        workers[jobId]?.cancel()
+        workers[jobId]?.cancelAndJoin()
         repository.upsert(DownloadJob(request, id, DownloadJobState.PAUSED, currentProgress(request)))
         return true
     }
@@ -126,7 +127,7 @@ class DirectHttpEngine(
         val request = requests[jobId] ?: return false
         cancelled.add(jobId)
         paused.remove(jobId)
-        workers[jobId]?.cancel()
+        workers[jobId]?.cancelAndJoin()
         val files = filesFor(request) ?: return false
         withContext(Dispatchers.IO) {
             files.part.delete()
