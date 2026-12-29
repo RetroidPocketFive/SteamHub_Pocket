@@ -18,7 +18,8 @@ data class StremioCatalogItem(
 
 data class StremioPlayableStream(
     val title: String,
-    val url: String,
+    val url: String? = null,
+    val externalUrl: String? = null,
     val description: String? = null
 )
 
@@ -60,13 +61,13 @@ object StremioAddonRuntime {
         (json.getAsJsonArray("streams") ?: json.getAsJsonObject("result")?.getAsJsonArray("streams"))?.mapNotNull { item ->
             if (!item.isJsonObject) return@mapNotNull null
             val obj = item.asJsonObject
-            val streamUrl = obj.string("url") ?: return@mapNotNull null
-            val uri = runCatching { URI(streamUrl) }.getOrNull() ?: return@mapNotNull null
-            if (!uri.scheme.equals("https", true) && !uri.scheme.equals("http", true)) return@mapNotNull null
-            if (uri.host.isNullOrBlank() || !uri.userInfo.isNullOrBlank()) return@mapNotNull null
+            val streamUrl = obj.string("url")?.takeIf(::isSafeWebUrl)
+            val externalUrl = obj.string("externalUrl")?.takeIf(::isSafeWebUrl)
+            if (streamUrl == null && externalUrl == null) return@mapNotNull null
             StremioPlayableStream(
                 title = obj.string("title") ?: obj.string("name") ?: "Stream",
                 url = streamUrl,
+                externalUrl = externalUrl,
                 description = obj.string("description")
             )
         }.orEmpty()
@@ -108,6 +109,12 @@ object StremioAddonRuntime {
         return root.resolve(
             resource + "/" + Uri.encode(type) + "/" + Uri.encode(id) + extraPath + ".json"
         ).toString()
+    }
+
+    private fun isSafeWebUrl(value: String): Boolean {
+        val uri = runCatching { URI(value) }.getOrNull() ?: return false
+        return (uri.scheme.equals("https", true) || uri.scheme.equals("http", true)) &&
+            !uri.host.isNullOrBlank() && uri.userInfo.isNullOrBlank()
     }
 
     private fun JsonObject.string(key: String): String? =
