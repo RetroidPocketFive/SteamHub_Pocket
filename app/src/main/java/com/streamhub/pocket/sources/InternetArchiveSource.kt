@@ -39,7 +39,7 @@ object InternetArchiveSource {
             ?: return@runCatching ArchiveLookupResult("No Wikidata title mapping was found for this TMDB ID.", emptyList(), emptyList())
         val year = binding.getAsJsonObject("year")?.get("value")?.asString?.toIntOrNull()
             ?: return@runCatching ArchiveLookupResult("Wikidata did not return a release year.", emptyList(), emptyList())
-        val safeTitle = title.replace("\\\"", " ").replace("\\\\", " ")
+        val safeTitle = title.replace("\"", " ").replace("\\", " ")
         val query = "title:(\"$safeTitle\") AND mediatype:movies"
         val url = "https://archive.org/advancedsearch.php?q=" + enc(query) +
             "&fl%5B%5D=identifier&fl%5B%5D=title&fl%5B%5D=year&fl%5B%5D=licenseurl&sort%5B%5D=downloads%20desc&rows=30&output=json"
