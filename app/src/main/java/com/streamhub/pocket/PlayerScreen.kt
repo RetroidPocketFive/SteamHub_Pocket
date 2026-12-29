@@ -51,7 +51,7 @@ fun PlayerScreen(url: String, offline: Boolean, headers: Map<String, String>, on
                     if (isPlaying) message = "Playing"
                 }
                 override fun onPlaybackStateChanged(playbackState: Int) {
-                    if (playbackState == Player.STATE_READY && !isPlaying) message = "Stream ready — waiting for playback"
+                    if (playbackState == Player.STATE_READY) message = "Stream ready — waiting for playback"
                 }
                 override fun onPlayerError(e: PlaybackException) {
                     message = "Playback failed: ${e.errorCodeName}"
