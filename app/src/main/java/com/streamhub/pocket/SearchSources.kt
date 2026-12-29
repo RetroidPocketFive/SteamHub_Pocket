@@ -48,7 +48,8 @@ fun SearchContent(
     lastMovieId: Int?,
     onMovieSelected: (TmdbMovieDto) -> Unit,
     onPlay: (String, Map<String, String>) -> Unit = { _, _ -> },
-    onOpenExternal: (String) -> Unit = {}
+    onOpenExternal: (String) -> Unit = {},
+    onTitle: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -87,7 +88,7 @@ fun SearchContent(
 
         val sources = configuredStremioSources(context)
         if (sources.isEmpty()) {
-            state.addonMessage = "No enabled Stremio add-ons configured in Sources & Add-ons."
+            state.addonMessage = "No enabled Stremio add-ons configured in Sources."
         } else {
             state.addonMessage = "Searching ${sources.size} enabled add-on(s)…"
             val hits = mutableListOf<StremioSearchHit>()
@@ -175,10 +176,11 @@ fun SearchContent(
         Text("CONNECTED ADD-ON RESULTS", color = Color.White, style = MaterialTheme.typography.titleSmall)
         state.addonMessage?.let { Text(it, Modifier.padding(vertical = 6.dp), color = Color(0xFFFFB74D), style = MaterialTheme.typography.bodySmall) }
         state.addonResults.forEach { hit ->
-            var streamMessage by remember(hit.manifestUrl, hit.item.id) { mutableStateOf("") }
-            var loadingStreams by remember(hit.manifestUrl, hit.item.id) { mutableStateOf(false) }
-            var streams by remember(hit.manifestUrl, hit.item.id) {
-                mutableStateOf<List<com.streamhub.pocket.sources.StremioPlayableStream>>(emptyList())
+            val key = "hit:${hit.manifestUrl}:${hit.item.type}:${hit.item.id}"
+            var streamMessage by remember(key) { LookupCache.state("$key:message", "") }
+            var loadingStreams by remember(key) { mutableStateOf(false) }
+            var streams by remember(key) {
+                LookupCache.state("$key:streams", emptyList<com.streamhub.pocket.sources.StremioPlayableStream>())
             }
             Column(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
                 Text(hit.item.name, color = Color.White, style = MaterialTheme.typography.bodyLarge)
@@ -189,7 +191,7 @@ fun SearchContent(
                     style = MaterialTheme.typography.bodySmall
                 )
                 Button(
-                    modifier = Modifier.padding(top = 4.dp),
+                    modifier = Modifier.padding(top = 4.dp).focusOutline(),
                     enabled = !loadingStreams,
                     onClick = {
                         loadingStreams = true
@@ -219,15 +221,15 @@ fun SearchContent(
                 streams.forEach { stream ->
                     if (stream.url != null) {
                         Button(
-                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                            onClick = { onPlay(stream.url, emptyMap()) }
+                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp).focusOutline(),
+                            onClick = { onTitle(hit.item.name); onPlay(stream.url, emptyMap()) }
                         ) {
                             Text("▶ Play · ${stream.title}", maxLines = 1)
                         }
                     }
                     stream.externalUrl?.let { pageUrl ->
                         OutlinedButton(
-                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp).focusOutline(),
                             onClick = { onOpenExternal(pageUrl) }
                         ) {
                             Text("Open provider · ${stream.title}", maxLines = 1)
@@ -258,9 +260,11 @@ fun ConnectedAddonPlaybackPanel(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var checking by remember(movieId) { mutableStateOf(false) }
-    var message by remember(movieId) { mutableStateOf("Connected add-ons have not been checked for this title.") }
+    var message by remember(movieId) {
+        LookupCache.state("addon:$movieId:message", "Connected add-ons have not been checked for this title.")
+    }
     var streams by remember(movieId) {
-        mutableStateOf<List<Pair<String, com.streamhub.pocket.sources.StremioPlayableStream>>>(emptyList())
+        LookupCache.state("addon:$movieId:streams", emptyList<Pair<String, com.streamhub.pocket.sources.StremioPlayableStream>>())
     }
 
     Column(Modifier.fillMaxWidth().padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -271,6 +275,7 @@ fun ConnectedAddonPlaybackPanel(
             style = MaterialTheme.typography.bodySmall
         )
         Button(
+            modifier = Modifier.focusOutline(),
             enabled = !checking,
             onClick = {
                 checking = true
@@ -289,7 +294,7 @@ fun ConnectedAddonPlaybackPanel(
 
                     val sources = configuredStremioSources(context)
                     if (sources.isEmpty()) {
-                        message = "No enabled add-on manifests are configured in Sources & Add-ons."
+                        message = "No enabled add-on manifests are configured in Sources."
                         checking = false
                         return@launch
                     }
@@ -315,7 +320,7 @@ fun ConnectedAddonPlaybackPanel(
                     streams = found
                     message = when {
                         compatible == 0 -> "None of the enabled add-ons declares movie stream support."
-                        found.isEmpty() -> "Checked $compatible compatible add-on(s); no direct playable streams were returned." +
+                        found.isEmpty() -> "Checked $compatible compatible add-on(s); no stream options were returned." +
                             if (failed > 0) " $failed could not be checked." else ""
                         else -> "Found ${found.size} stream option(s) from ${found.map { it.first }.distinct().size} add-on(s)." +
                             if (failed > 0) " $failed add-on(s) could not be checked." else ""
@@ -333,12 +338,12 @@ fun ConnectedAddonPlaybackPanel(
                     Text(it, color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
                 }
                 if (stream.url != null) {
-                    Button(onClick = { onPlay(stream.url, emptyMap()) }) {
+                    Button(onClick = { onPlay(stream.url, emptyMap()) }, modifier = Modifier.focusOutline()) {
                         Text("▶ Play")
                     }
                 }
                 stream.externalUrl?.let { pageUrl ->
-                    OutlinedButton(onClick = { onOpenExternal(pageUrl) }) {
+                    OutlinedButton(onClick = { onOpenExternal(pageUrl) }, modifier = Modifier.focusOutline()) {
                         Text("Open provider page")
                     }
                 }
