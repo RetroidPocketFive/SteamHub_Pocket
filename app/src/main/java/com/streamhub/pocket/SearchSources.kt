@@ -165,6 +165,9 @@ fun SearchContent(
         state.addonResults.forEach { hit ->
             var streamMessage by remember(hit.manifestUrl, hit.item.id) { mutableStateOf("") }
             var loadingStreams by remember(hit.manifestUrl, hit.item.id) { mutableStateOf(false) }
+            var streams by remember(hit.manifestUrl, hit.item.id) {
+                mutableStateOf<List<com.streamhub.pocket.sources.StremioPlayableStream>>(emptyList())
+            }
             Column(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
                 Text(hit.item.name, color = Color.White, style = MaterialTheme.typography.bodyLarge)
                 Text(
@@ -178,15 +181,16 @@ fun SearchContent(
                     enabled = !loadingStreams,
                     onClick = {
                         loadingStreams = true
+                        streams = emptyList()
                         streamMessage = "Requesting streams from ${hit.addonName}…"
                         scope.launch {
                             StremioAddonRuntime.streams(hit.manifestUrl, hit.item.type, hit.item.id).fold(
-                                onSuccess = { streams ->
-                                    if (streams.isEmpty()) {
-                                        streamMessage = "No direct HTTP(S) streams returned by ${hit.addonName}."
+                                onSuccess = { found ->
+                                    streams = found
+                                    streamMessage = if (found.isEmpty()) {
+                                        "No direct HTTP(S) streams returned by ${hit.addonName}."
                                     } else {
-                                        streamMessage = "${streams.size} playable stream(s) returned."
-                                        onPlay(streams.first().url, emptyMap())
+                                        "${found.size} direct playable stream(s) returned."
                                     }
                                 },
                                 onFailure = { error ->
@@ -196,9 +200,20 @@ fun SearchContent(
                             loadingStreams = false
                         }
                     }
-                ) { Text(if (loadingStreams) "Checking streams…" else "Find streams & play") }
+                ) { Text(if (loadingStreams) "Checking streams…" else "Find streams") }
                 if (streamMessage.isNotBlank()) {
                     Text(streamMessage, color = Color(0xFFFFB74D), style = MaterialTheme.typography.bodySmall)
+                }
+                streams.forEach { stream ->
+                    Button(
+                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                        onClick = { onPlay(stream.url, emptyMap()) }
+                    ) {
+                        Text("▶ Play · ${stream.title}", maxLines = 1)
+                    }
+                    stream.description?.let {
+                        Text(it, color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                    }
                 }
             }
             Divider(color = Color(0xFF333333))
