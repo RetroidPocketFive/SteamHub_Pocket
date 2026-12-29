@@ -65,19 +65,18 @@ private data class LegacyInstalledExtension(
 
 private fun loadSources(context: Context): List<StreamSource> {
     val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-    val json = prefs.getString(SOURCES_KEY, null)
-    if (json != null) {
-        return runCatching {
+    val existing = runCatching {
+        val json = prefs.getString(SOURCES_KEY, null)
+        if (json.isNullOrBlank()) emptyList() else {
             val type = object : TypeToken<List<StreamSource>>() {}.type
             Gson().fromJson<List<StreamSource>>(json, type) ?: emptyList()
-        }.getOrDefault(emptyList())
-    }
+        }
+    }.getOrDefault(emptyList())
 
-    // One-time migration: extensions installed by older versions become providers
-    // in the unified list, so users do not have to install them again.
+    // Merge old separately-installed extensions into the unified provider list.
     val legacyJson = context.getSharedPreferences(LEGACY_EXTENSION_PREFS, Context.MODE_PRIVATE)
         .getString(LEGACY_EXTENSIONS_KEY, null)
-    val migrated = runCatching {
+    val legacy = runCatching {
         val type = object : TypeToken<List<LegacyInstalledExtension>>() {}.type
         Gson().fromJson<List<LegacyInstalledExtension>>(legacyJson, type).orEmpty().map {
             StreamSource(
@@ -89,10 +88,12 @@ private fun loadSources(context: Context): List<StreamSource> {
             )
         }
     }.getOrDefault(emptyList())
-    if (migrated.isNotEmpty()) {
-        prefs.edit().putString(SOURCES_KEY, Gson().toJson(migrated)).apply()
+
+    val merged = (existing + legacy).distinctBy { it.url.trimEnd('/').lowercase() }
+    if (merged.size != existing.size || prefs.getString(SOURCES_KEY, null) == null) {
+        prefs.edit().putString(SOURCES_KEY, Gson().toJson(merged)).apply()
     }
-    return migrated
+    return merged
 }
 
 /** Enabled Stremio add-ons used by title search and movie playback lookup. */
