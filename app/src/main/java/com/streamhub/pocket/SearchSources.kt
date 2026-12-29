@@ -93,6 +93,8 @@ fun SearchContent(
             val hits = mutableListOf<StremioSearchHit>()
             var searchableCatalogs = 0
             var failedAddons = 0
+            var failedCatalogues = 0
+            var lastCatalogueError: String? = null
             for (source in sources) {
                 ensureActive()
                 val manifestUrl = if (source.url.endsWith("/manifest.json", true)) {
@@ -111,9 +113,14 @@ fun SearchContent(
                 for (catalog in searchCatalogs) {
                     searchableCatalogs++
                     val searchExtra = catalog.extra.first { it.name.equals("search", true) }
-                    val found = StremioAddonRuntime.searchCatalog(
+                    val searchResult = StremioAddonRuntime.searchCatalog(
                         manifestUrl, catalog.type, catalog.id, searchExtra.name, query
-                    ).getOrNull().orEmpty()
+                    )
+                    val found = searchResult.getOrElse {
+                        failedCatalogues++
+                        lastCatalogueError = it.message ?: "catalogue request failed"
+                        emptyList()
+                    }
                     found.forEach { item ->
                         if (hits.none { it.manifestUrl == manifestUrl && it.item.type == item.type && it.item.id == item.id }) {
                             hits.add(StremioSearchHit(checked.manifest.name, manifestUrl, item))
@@ -128,6 +135,10 @@ fun SearchContent(
                     "No searchable catalogues found; $failedAddons add-on(s) could not be checked."
                 searchableCatalogs == 0 ->
                     "Connected add-ons do not declare a title-search catalogue."
+                hits.isEmpty() && failedCatalogues > 0 ->
+                    "Search is declared, but $failedCatalogues catalogue request(s) failed" +
+                        (lastCatalogueError?.let { ": $it" } ?: ".") +
+                        if (failedAddons > 0) " $failedAddons add-on check(s) also failed." else ""
                 hits.isEmpty() ->
                     "Searched $searchableCatalogs catalogue(s); no add-on matches returned" +
                         if (failedAddons > 0) " ($failedAddons add-on check(s) failed)." else "."
