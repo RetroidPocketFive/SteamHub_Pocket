@@ -47,7 +47,8 @@ fun SearchContent(
     state: SearchState,
     lastMovieId: Int?,
     onMovieSelected: (TmdbMovieDto) -> Unit,
-    onPlay: (String, Map<String, String>) -> Unit = { _, _ -> }
+    onPlay: (String, Map<String, String>) -> Unit = { _, _ -> },
+    onOpenExternal: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -188,9 +189,9 @@ fun SearchContent(
                                 onSuccess = { found ->
                                     streams = found
                                     streamMessage = if (found.isEmpty()) {
-                                        "No direct HTTP(S) streams returned by ${hit.addonName}."
+                                        "No usable stream or provider-page links returned by ${hit.addonName}."
                                     } else {
-                                        "${found.size} direct playable stream(s) returned."
+                                        "${found.size} stream option(s) returned."
                                     }
                                 },
                                 onFailure = { error ->
@@ -205,11 +206,21 @@ fun SearchContent(
                     Text(streamMessage, color = Color(0xFFFFB74D), style = MaterialTheme.typography.bodySmall)
                 }
                 streams.forEach { stream ->
-                    Button(
-                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                        onClick = { onPlay(stream.url, emptyMap()) }
-                    ) {
-                        Text("▶ Play · ${stream.title}", maxLines = 1)
+                    if (stream.url != null) {
+                        Button(
+                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                            onClick = { onPlay(stream.url, emptyMap()) }
+                        ) {
+                            Text("▶ Play · ${stream.title}", maxLines = 1)
+                        }
+                    }
+                    stream.externalUrl?.let { pageUrl ->
+                        OutlinedButton(
+                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                            onClick = { onOpenExternal(pageUrl) }
+                        ) {
+                            Text("Open provider · ${stream.title}", maxLines = 1)
+                        }
                     }
                     stream.description?.let {
                         Text(it, color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
@@ -230,7 +241,8 @@ fun SearchContent(
 fun ConnectedAddonPlaybackPanel(
     movieId: Int,
     title: String,
-    onPlay: (String, Map<String, String>) -> Unit
+    onPlay: (String, Map<String, String>) -> Unit,
+    onOpenExternal: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -294,7 +306,7 @@ fun ConnectedAddonPlaybackPanel(
                         compatible == 0 -> "None of the enabled add-ons declares movie stream support."
                         found.isEmpty() -> "Checked $compatible compatible add-on(s); no direct playable streams were returned." +
                             if (failed > 0) " $failed could not be checked." else ""
-                        else -> "Found ${found.size} direct stream(s) from ${found.map { it.first }.distinct().size} add-on(s)." +
+                        else -> "Found ${found.size} stream option(s) from ${found.map { it.first }.distinct().size} add-on(s)." +
                             if (failed > 0) " $failed add-on(s) could not be checked." else ""
                     }
                     checking = false
@@ -309,8 +321,15 @@ fun ConnectedAddonPlaybackPanel(
                 stream.description?.takeIf { it.isNotBlank() }?.let {
                     Text(it, color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
                 }
-                Button(onClick = { onPlay(stream.url, emptyMap()) }) {
-                    Text("▶ Play")
+                if (stream.url != null) {
+                    Button(onClick = { onPlay(stream.url, emptyMap()) }) {
+                        Text("▶ Play")
+                    }
+                }
+                stream.externalUrl?.let { pageUrl ->
+                    OutlinedButton(onClick = { onOpenExternal(pageUrl) }) {
+                        Text("Open provider page")
+                    }
                 }
             }
         }
