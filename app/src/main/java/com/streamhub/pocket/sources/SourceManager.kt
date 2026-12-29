@@ -138,7 +138,7 @@ fun SourceManagerContent() {
                                         val result = StremioAddonRepository.inspect(source.url)
                                         checkStates[source.id] = result.fold(
                                             onSuccess = { checked ->
-                                                "Valid · " + checked.manifest.name + " v" + checked.manifest.version + " · " + checked.catalogCount + " catalogs · stream " + if (checked.supportsStream) "yes" else "no"
+                                                "Valid · " + checked.manifest.name + " v" + checked.manifest.version + " · " + checked.catalogCount + " catalogs · title search " + checked.manifest.catalogs.count { catalog -> catalog.extra.any { it.name.equals("search", true) } } + " · stream " + if (checked.supportsStream) "yes" else "no"
                                             },
                                             onFailure = { error ->
                                                 "Check failed · " + (error.message ?: "Invalid add-on")
