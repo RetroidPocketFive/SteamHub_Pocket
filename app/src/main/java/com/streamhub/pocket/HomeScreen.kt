@@ -163,7 +163,8 @@ fun StreamHubHomeScreen() {
                         )
                         "Search" -> SearchContent(
                             searchState, lastMovieId,
-                            onMovieSelected = { lastMovieId = it.id; selectedMovie = it }
+                            onMovieSelected = { lastMovieId = it.id; selectedMovie = it },
+                            onPlay = { link, extra -> headers = extra; playingOffline = false; playingUrl = link }
                         )
                         "Sources" -> {
                             SourcesContent(onBrowse = { browserUrl = it })
