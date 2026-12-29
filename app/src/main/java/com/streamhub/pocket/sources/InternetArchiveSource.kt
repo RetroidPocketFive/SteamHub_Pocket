@@ -30,7 +30,7 @@ object InternetArchiveSource {
     suspend fun find(tmdbId: Int, mediaType: String = "movie"): Result<ArchiveLookupResult> = runCatching {
         require(mediaType == "movie") { "Internet Archive provider supports movies only." }
         require(tmdbId > 0) { "A valid TMDB movie ID is required." }
-        val sparql = "SELECT ?label (MIN(YEAR(?d)) AS ?year) WHERE { ?f wdt:P4947 \\"$tmdbId\\"; wdt:P577 ?d; rdfs:label ?label. FILTER(LANG(?label)=\\"en\\") } GROUP BY ?label"
+        val sparql = "SELECT ?label (MIN(YEAR(?d)) AS ?year) WHERE { ?f wdt:P4947 \"$tmdbId\"; wdt:P577 ?d; rdfs:label ?label. FILTER(LANG(?label)=\"en\") } GROUP BY ?label"
         val wdUrl = "https://query.wikidata.org/sparql?format=json&query=" + enc(sparql)
         val wd = api.getJson(wdUrl)
         val binding = wd.getAsJsonObject("results")?.getAsJsonArray("bindings")?.firstOrNull()
@@ -39,15 +39,15 @@ object InternetArchiveSource {
             ?: return@runCatching ArchiveLookupResult("No Wikidata title mapping was found for this TMDB ID.", emptyList(), emptyList())
         val year = binding.getAsJsonObject("year")?.get("value")?.asString?.toIntOrNull()
             ?: return@runCatching ArchiveLookupResult("Wikidata did not return a release year.", emptyList(), emptyList())
-        val safeTitle = title.replace("\\"", " ").replace("\\\\", " ")
-        val query = "title:(\\"$safeTitle\\") AND mediatype:movies"
+        val safeTitle = title.replace("\"", " ").replace("\\\", " ")
+        val query = "title:(\"$safeTitle\") AND mediatype:movies"
         val url = "https://archive.org/advancedsearch.php?q=" + enc(query) +
             "&fl%5B%5D=identifier&fl%5B%5D=title&fl%5B%5D=year&fl%5B%5D=licenseurl&sort%5B%5D=downloads%20desc&rows=30&output=json"
         val docs = api.getJson(url).getAsJsonObject("response")?.getAsJsonArray("docs")
             ?: return@runCatching ArchiveLookupResult("Internet Archive returned no search results.", emptyList(), emptyList())
 
         fun norm(s: String): String = s.lowercase(Locale.ROOT)
-            .replace(Regex("\\\\b(18|19|20)\\\\d{2}\\\\b"), "")
+            .replace(Regex("\\b(18|19|20)\\d{2}\\b"), "")
             .replace(Regex("[^a-z0-9]"), "")
             .removePrefix("the").removePrefix("an").removePrefix("a")
         val matches = docs.mapNotNull { el ->
@@ -65,7 +65,7 @@ object InternetArchiveSource {
         if (matches.isEmpty()) return@runCatching ArchiveLookupResult("Search completed: no exact title/year match was found.", emptyList(), emptyList())
         val eligible = matches.filter { it.permitted }
         if (eligible.isEmpty()) return@runCatching ArchiveLookupResult(
-            "Found @@{matches.size} matching archive item(s), but none passed the provider's Public Domain/Creative Commons check. No playback link was offered.",
+            "Found ${matches.size} matching archive item(s), but none passed the provider's Public Domain/Creative Commons check. No playback link was offered.",
             matches, emptyList()
         )
 
@@ -77,7 +77,7 @@ object InternetArchiveSource {
                     val file = f.asJsonObject
                     val filename = file.str("name") ?: return@mapNotNull null
                     val size = file.str("size")?.toLongOrNull() ?: return@mapNotNull null
-                    if (!filename.matches(Regex("(?i).*\\\\.(mp4|mkv)$")) || size <= 50000000L || file.str("private") == "true") return@mapNotNull null
+                    if (!filename.matches(Regex("(?i).*\\.(mp4|mkv)$")) || size <= 50000000L || file.str("private") == "true") return@mapNotNull null
                     val path = filename.split('/').joinToString("/") { enc(it).replace("+", "%20") }
                     val height = file.str("height")?.toIntOrNull()
                     ArchiveStream(
@@ -89,8 +89,8 @@ object InternetArchiveSource {
                 }.orEmpty()
             }.getOrDefault(emptyList())
         }
-        val message = if (streams.isEmpty()) "Found @@{eligible.size} eligible item(s), but no compatible MP4/MKV file over 50 MB was available."
-            else "Found @@{matches.size} matching item(s); @@{streams.size} playable media file(s) passed the provider checks."
+        val message = if (streams.isEmpty()) "Found ${eligible.size} eligible item(s), but no compatible MP4/MKV file over 50 MB was available."
+            else "Found ${matches.size} matching item(s); ${streams.size} playable media file(s) passed the provider checks."
         ArchiveLookupResult(message, matches, streams)
     }
 
