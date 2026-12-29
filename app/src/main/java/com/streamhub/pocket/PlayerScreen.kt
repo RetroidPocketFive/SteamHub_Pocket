@@ -30,12 +30,18 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
 import com.streamhub.pocket.downloads.*
+import kotlinx.coroutines.delay
 
 /** [offline] true means [url] is the id of a completed download. */
 @Composable
-fun PlayerScreen(url: String, offline: Boolean, headers: Map<String, String>, onBack: () -> Unit) {
+fun PlayerScreen(url: String, offline: Boolean, headers: Map<String, String>,
+    title: String?, onBack: () -> Unit) {
     val context = LocalContext.current
-    var message by remember(url) { mutableStateOf<String?>("Connecting to stream…") }
+    var status by remember(url) { mutableStateOf<String?>("Connecting…") }
+    var notice by remember(url) { mutableStateOf<String?>(null) }
+    LaunchedEffect(notice) {
+        if (notice != null && notice != "Preparing…") { delay(4000); notice = null }
+    }
     val player = remember(url, offline) {
         val saved = if (offline) Downloads.manager(context).downloadIndex.getDownload(url) else null
         val cache = saved?.let {
@@ -48,20 +54,28 @@ fun PlayerScreen(url: String, offline: Boolean, headers: Map<String, String>, on
         builder.build().apply {
             addListener(object : Player.Listener {
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
-                    if (isPlaying) message = "Playing"
+                    if (isPlaying) status = null
                 }
                 override fun onPlaybackStateChanged(playbackState: Int) {
-                    if (playbackState == Player.STATE_READY) message = "Stream ready — waiting for playback"
+                    if (playbackState == Player.STATE_READY) status = null
                 }
                 override fun onPlayerError(e: PlaybackException) {
-                    message = "Playback failed: ${e.errorCodeName}"
+                    status = "Playback failed: ${e.errorCodeName}"
                 }
             })
-            if (!offline) setMediaItem(MediaItem.fromUri(url))
-            else if (saved != null && cache != null) setMediaItem(saved.request.toMediaItem())
-            else message = "This download isn't available. Check the SD card."
-            prepare()
+            if (offline) {
+                if (saved != null && cache != null) {
+                    setMediaItem(saved.request.toMediaItem())
+                    prepare()
+                } else status = "This download isn't available. Check the SD card."
+            }
             playWhenReady = true
+        }
+    }
+    LaunchedEffect(player) {
+        if (!offline) {
+            player.setMediaItem(mediaItemFor(url, headers))
+            player.prepare()
         }
     }
     val owner = LocalLifecycleOwner.current
@@ -113,7 +127,7 @@ fun PlayerScreen(url: String, offline: Boolean, headers: Map<String, String>, on
                 Text("Download (Y)")
             }
         }
-        message?.let { Text(it, Modifier.align(Alignment.TopStart).padding(16.dp), color = Color.White) }
+        (notice ?: status)?.let { Text(it, Modifier.align(Alignment.TopStart).padding(16.dp), color = Color.White) }
     }
 
     if (choosing) AlertDialog(
@@ -125,8 +139,8 @@ fun PlayerScreen(url: String, offline: Boolean, headers: Map<String, String>, on
                     Button(
                         onClick = {
                             choosing = false
-                            message = "Preparing…"
-                            startDownload(context, url, volume.id, headers) { message = it }
+                            notice = "Preparing…"
+                            startDownload(context, url, title, volume.id, headers) { notice = it }
                         },
                         modifier = Modifier.focusOutline()
                     ) { Text("${volume.label} (${volume.root.usableSpace / 1_000_000_000} GB free)") }
