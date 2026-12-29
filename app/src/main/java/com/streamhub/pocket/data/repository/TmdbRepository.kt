@@ -44,4 +44,7 @@ fun tmdbErrorMessage(error: Throwable): String {
         429 -> "TMDB rate limit reached. Wait a moment and try again."
         else -> error.message ?: "TMDB request failed. Check your internet connection and read access token."
     }
+    suspend fun movieImdbId(movieId: Int): Result<String?> = runCatching {
+        api.getMovieExternalIds(movieId).imdbId?.takeIf { it.startsWith("tt") }
+    }
 }
