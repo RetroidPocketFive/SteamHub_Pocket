@@ -56,7 +56,6 @@ import com.streamhub.pocket.data.remote.TmdbMovieDto
 import com.streamhub.pocket.data.repository.TmdbRepository
 import com.streamhub.pocket.data.repository.tmdbErrorMessage
 import com.streamhub.pocket.sources.SourceManagerContent
-import com.streamhub.pocket.sources.ExtensionsScreen
 import com.streamhub.pocket.sources.InternetArchiveSource
 
 private const val TEST_VIDEO =
@@ -121,7 +120,7 @@ fun StreamHubHomeScreen() {
         return
     }
 
-    val tabs = listOf("Home", "Search", "Downloads", "Sources", "Extensions", "Settings")
+    val tabs = listOf("Home", "Search", "Downloads", "Sources & Extensions", "Settings")
     fun openTab(tab: String) {
         selectedTab = tab
         selectedMovie = null
@@ -166,11 +165,7 @@ fun StreamHubHomeScreen() {
                             onMovieSelected = { lastMovieId = it.id; selectedMovie = it },
                             onPlay = { link, extra -> headers = extra; playingOffline = false; playingUrl = link }
                         )
-                        "Sources" -> {
-                            SourcesContent(onBrowse = { browserUrl = it })
-                            SourceManagerContent()
-                        }
-                        "Extensions" -> ExtensionsScreen(onPlay = { url, extra -> headers = extra; playingOffline = false; playingUrl = url })
+                        "Sources & Extensions" -> SourceManagerContent(onBrowse = { browserUrl = it })
                         "Settings" -> SettingsContent(
                             takeFocus = returnedFromPlayer,
                             onPlayTest = { headers = emptyMap(); playingOffline = false; playingUrl = TEST_VIDEO }
