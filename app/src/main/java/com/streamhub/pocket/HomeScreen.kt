@@ -56,6 +56,7 @@ import com.streamhub.pocket.data.repository.TmdbRepository
 import com.streamhub.pocket.data.repository.tmdbErrorMessage
 import com.streamhub.pocket.sources.SourceManagerContent
 import com.streamhub.pocket.sources.ExtensionsScreen
+import com.streamhub.pocket.sources.InternetArchiveSource
 
 private const val TEST_VIDEO =
     "https://storage.googleapis.com/exoplayer-test-media-0/BigBuckBunny_320x180.mp4"
