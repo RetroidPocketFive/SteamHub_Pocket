@@ -308,11 +308,13 @@ private fun StremioAddonRuntimePanel(
         if (selectedItemId.isNotBlank() && playableStreams.isNotEmpty()) {
             Text("AVAILABLE STREAMS", color = Color.White, style = MaterialTheme.typography.labelMedium)
             playableStreams.forEach { stream ->
-                Button(
-                    modifier = Modifier.fillMaxWidth().focusOutline(),
-                    enabled = !busy && extension.enabled,
-                    onClick = { onPlay(stream.url, emptyMap()) }
-                ) { Text("▶  ${stream.title}", maxLines = 1) }
+                stream.url?.let { directUrl ->
+                    Button(
+                        modifier = Modifier.fillMaxWidth().focusOutline(),
+                        enabled = !busy && extension.enabled,
+                        onClick = { onPlay(directUrl, emptyMap()) }
+                    ) { Text("▶  ${stream.title}", maxLines = 1) }
+                }
                 stream.description?.let { Text(it, color = Color.LightGray, style = MaterialTheme.typography.bodySmall) }
             }
         }
