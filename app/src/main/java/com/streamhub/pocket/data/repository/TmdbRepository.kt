@@ -33,6 +33,10 @@ class TmdbRepository(
             ).results
         }
     }
+
+    suspend fun movieImdbId(movieId: Int): Result<String?> = runCatching {
+        api.getMovieExternalIds(movieId).imdbId?.takeIf { it.startsWith("tt") }
+    }
 }
 
 /** Converts API failures into actionable messages for the discovery screens. */
@@ -43,8 +47,5 @@ fun tmdbErrorMessage(error: Throwable): String {
         403 -> "TMDB denied access (HTTP 403). Check the token permissions and account status."
         429 -> "TMDB rate limit reached. Wait a moment and try again."
         else -> error.message ?: "TMDB request failed. Check your internet connection and read access token."
-    }
-    suspend fun movieImdbId(movieId: Int): Result<String?> = runCatching {
-        api.getMovieExternalIds(movieId).imdbId?.takeIf { it.startsWith("tt") }
     }
 }
