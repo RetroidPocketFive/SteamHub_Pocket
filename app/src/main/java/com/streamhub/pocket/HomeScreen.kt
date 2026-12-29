@@ -56,7 +56,6 @@ import com.streamhub.pocket.data.remote.TmdbMovieDto
 import com.streamhub.pocket.data.repository.TmdbRepository
 import com.streamhub.pocket.data.repository.tmdbErrorMessage
 import com.streamhub.pocket.sources.SourceManagerContent
-import com.streamhub.pocket.sources.ExtensionsScreen
 import com.streamhub.pocket.sources.InternetArchiveSource
 
 private const val TEST_VIDEO =
@@ -121,7 +120,7 @@ fun StreamHubHomeScreen() {
         return
     }
 
-    val tabs = listOf("Home", "Search", "Downloads", "Sources", "Extensions", "Settings")
+    val tabs = listOf("Home", "Search", "Downloads", "Sources & Extensions", "Settings")
     fun openTab(tab: String) {
         selectedTab = tab
         selectedMovie = null
@@ -152,7 +151,12 @@ fun StreamHubHomeScreen() {
             val movie = selectedMovie
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 if (movie != null) {
-                    MovieDetailsContent(movie = movie, onBack = { selectedMovie = null }, onPlay = { link, extra -> headers = extra; playingOffline = false; playingUrl = link })
+                    MovieDetailsContent(
+                        movie = movie,
+                        onBack = { selectedMovie = null },
+                        onPlay = { link, extra -> headers = extra; playingOffline = false; playingUrl = link },
+                        onOpenExternal = { browserUrl = it }
+                    )
                 } else if (selectedTab == "Downloads") {
                     DownloadsScreen { id -> headers = emptyMap(); playingOffline = true; playingUrl = id }
                 } else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
@@ -163,13 +167,11 @@ fun StreamHubHomeScreen() {
                         )
                         "Search" -> SearchContent(
                             searchState, lastMovieId,
-                            onMovieSelected = { lastMovieId = it.id; selectedMovie = it }
+                            onMovieSelected = { lastMovieId = it.id; selectedMovie = it },
+                            onPlay = { link, extra -> headers = extra; playingOffline = false; playingUrl = link },
+                            onOpenExternal = { browserUrl = it }
                         )
-                        "Sources" -> {
-                            SourcesContent(onBrowse = { browserUrl = it })
-                            SourceManagerContent()
-                        }
-                        "Extensions" -> ExtensionsScreen(onPlay = { url, extra -> headers = extra; playingOffline = false; playingUrl = url })
+                        "Sources & Extensions" -> SourceManagerContent(onBrowse = { browserUrl = it })
                         "Settings" -> SettingsContent(
                             takeFocus = returnedFromPlayer,
                             onPlayTest = { headers = emptyMap(); playingOffline = false; playingUrl = TEST_VIDEO }
@@ -302,7 +304,8 @@ internal fun MoviePosterCard(movie: TmdbMovieDto, takeFocus: Boolean, onClick: (
 private fun MovieDetailsContent(
     movie: TmdbMovieDto,
     onBack: () -> Unit,
-    onPlay: (String, Map<String, String>) -> Unit
+    onPlay: (String, Map<String, String>) -> Unit,
+    onOpenExternal: (String) -> Unit
 ) {
     val backFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { backFocus.requestFocus() }
@@ -324,6 +327,9 @@ private fun MovieDetailsContent(
                     color = MutedText, fontSize = 14.sp, lineHeight = 21.sp)
                 Spacer(Modifier.height(16.dp))
                 InternetArchivePlaybackPanel(movie.id, movie.title ?: "Selected movie", onPlay)
+                ConnectedAddonPlaybackPanel(
+                    movie.id, movie.title ?: "Selected movie", onPlay, onOpenExternal
+                )
             }
         }
     }

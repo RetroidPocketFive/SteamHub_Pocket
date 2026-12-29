@@ -7,8 +7,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import com.streamhub.pocket.focusOutline
@@ -44,6 +44,8 @@ import kotlinx.coroutines.launch
 
 private const val PREFS_NAME = "streamhub_sources"
 private const val SOURCES_KEY = "configured_sources"
+private const val LEGACY_EXTENSION_PREFS = "streamhub_extensions"
+private const val LEGACY_EXTENSIONS_KEY = "installed_extensions"
 
 data class StreamSource(
     val id: String,
@@ -53,96 +55,117 @@ data class StreamSource(
     val enabled: Boolean = true
 )
 
+private data class LegacyInstalledExtension(
+    val id: String,
+    val name: String,
+    val manifestUrl: String,
+    val kind: String,
+    val enabled: Boolean = true
+)
+
 private fun loadSources(context: Context): List<StreamSource> {
-    val json = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        .getString(SOURCES_KEY, null) ?: return emptyList()
-    return runCatching {
-        val type = object : TypeToken<List<StreamSource>>() {}.type
-        Gson().fromJson<List<StreamSource>>(json, type) ?: emptyList()
+    val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    val existing = runCatching {
+        val json = prefs.getString(SOURCES_KEY, null)
+        if (json.isNullOrBlank()) emptyList() else {
+            val type = object : TypeToken<List<StreamSource>>() {}.type
+            Gson().fromJson<List<StreamSource>>(json, type) ?: emptyList()
+        }
     }.getOrDefault(emptyList())
+
+    // Merge old separately-installed extensions into the unified provider list.
+    val legacyJson = context.getSharedPreferences(LEGACY_EXTENSION_PREFS, Context.MODE_PRIVATE)
+        .getString(LEGACY_EXTENSIONS_KEY, null)
+    val legacy = runCatching {
+        val type = object : TypeToken<List<LegacyInstalledExtension>>() {}.type
+        Gson().fromJson<List<LegacyInstalledExtension>>(legacyJson, type).orEmpty().map {
+            StreamSource(
+                id = it.id,
+                name = it.name,
+                url = it.manifestUrl,
+                kind = if (it.kind == ExtensionManifestRepository.KIND_PLUGIN) KIND_PLUGIN else KIND_STREMIO,
+                enabled = it.enabled
+            )
+        }
+    }.getOrDefault(emptyList())
+
+    val merged = (existing + legacy).distinctBy { it.url.trimEnd('/').lowercase() }
+    if (merged.size != existing.size || prefs.getString(SOURCES_KEY, null) == null) {
+        prefs.edit().putString(SOURCES_KEY, Gson().toJson(merged)).apply()
+    }
+    return merged
 }
+
+/** Enabled Stremio add-ons used by title search and movie playback lookup. */
+fun configuredStremioSources(context: Context): List<StreamSource> =
+    loadSources(context).filter {
+        it.enabled && (it.kind == KIND_STREMIO || it.kind == "Add-on manifest")
+    }
 
 private fun saveSources(context: Context, sources: List<StreamSource>) {
-    val json = Gson().toJson(sources)
     context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        .edit().putString(SOURCES_KEY, json).apply()
+        .edit().putString(SOURCES_KEY, Gson().toJson(sources)).apply()
 }
 
-private fun isValidSourceUrl(value: String): Boolean = runCatching {
+private fun isValidHttpsUrl(value: String): Boolean = runCatching {
     val uri = URI(value.trim())
-    uri.scheme == "https" && !uri.host.isNullOrBlank()
+    uri.scheme.equals("https", true) && !uri.host.isNullOrBlank()
 }.getOrDefault(false)
 
+private const val KIND_STREMIO = "Stremio add-on"
+private const val KIND_PLUGIN = "StreamHub plugin"
+private const val KIND_WEBSITE = "Website source"
+
 @Composable
-fun SourceManagerContent() {
+fun SourceManagerContent(onBrowse: (String) -> Unit = {}) {
     val context = LocalContext.current
     val sources = remember(context) { mutableStateListOf<StreamSource>().apply { addAll(loadSources(context)) } }
     var showAddDialog by remember { mutableStateOf(false) }
     var sourceName by remember { mutableStateOf("") }
     var sourceUrl by remember { mutableStateOf("") }
-    var sourceKind by remember { mutableStateOf("Add-on manifest") }
+    var sourceKind by remember { mutableStateOf(KIND_STREMIO) }
     var validationError by remember { mutableStateOf<String?>(null) }
+    var isAdding by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val checkStates = remember { mutableStateMapOf<String, String>() }
 
     fun persist() = saveSources(context, sources.toList())
 
-    Column(modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
-        Text("SOURCES & ADD-ONS", style = MaterialTheme.typography.headlineSmall, color = Color.White)
-        Spacer(Modifier.height(6.dp))
+    Column(modifier = Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("SOURCES & EXTENSIONS", style = MaterialTheme.typography.headlineSmall, color = Color.White)
         Text(
-            "Connect provider manifests, add-on catalogs, and website source endpoints. Sources are stored on this device.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = Color.LightGray
+            "Manage everything StreamHub connects to in one place. Sources are websites you can open. Extensions are add-ons or plugins that can provide catalogue information or streams.",
+            style = MaterialTheme.typography.bodyMedium, color = Color.LightGray
         )
-        Spacer(Modifier.height(14.dp))
-        Button(onClick = { validationError = null; showAddDialog = true }, modifier = Modifier.focusOutline()) { Text("＋  Add source or add-on") }
-        Spacer(Modifier.height(12.dp))
+        Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF202020))) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("What does each type do?", color = Color.White, style = MaterialTheme.typography.titleMedium)
+                Text("Website source · Opens a website inside StreamHub. It does not automatically provide searchable streams.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                Text("Stremio add-on · Can provide movie/series catalogues and stream links. Only supported features shown by its manifest will work.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                Text("StreamHub plugin · A plugin manifest that can describe provider scrapers. Plugin execution is not yet connected to title search or playback.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        Button(onClick = { validationError = null; showAddDialog = true }, modifier = Modifier.focusOutline()) {
+            Text("＋  Add source or extension")
+        }
 
         if (sources.isEmpty()) {
             Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF202020))) {
                 Column(Modifier.padding(18.dp)) {
-                    Text("No sources connected", color = Color.White, style = MaterialTheme.typography.titleMedium)
-                    Spacer(Modifier.height(6.dp))
-                    Text("Add a source URL to start building your personal streaming library.", color = Color.LightGray)
+                    Text("Nothing connected yet", color = Color.White, style = MaterialTheme.typography.titleMedium)
+                    Text("Add a website, Stremio add-on or StreamHub plugin above. You only need to add each item once.", color = Color.LightGray)
                 }
             }
         } else {
-            Text("${sources.size} CONFIGURED", color = Color.LightGray, style = MaterialTheme.typography.labelMedium)
-            Spacer(Modifier.height(8.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                sources.toList().forEach { source -> key(source.id) {
-                    Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF202020))) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
+            Text("${sources.size} CONNECTED", color = Color.LightGray, style = MaterialTheme.typography.labelMedium)
+            sources.toList().forEach { source -> key(source.id) {
+                Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF202020))) {
+                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
                                 Text(source.name, color = Color.White, style = MaterialTheme.typography.titleMedium)
                                 Text(source.kind, color = Color(0xFFE50914), style = MaterialTheme.typography.labelSmall)
-                                Text(source.url, color = Color.LightGray, style = MaterialTheme.typography.bodySmall, maxLines = 1)
-                                checkStates[source.id]?.let { status ->
-                                    Text(status, color = if (status.startsWith("Valid")) Color(0xFF81C784) else Color(0xFFFFB74D), style = MaterialTheme.typography.bodySmall)
-                                }
                             }
-                            TextButton(modifier = Modifier.focusOutline(), onClick = {
-                                if (source.kind != "Add-on manifest") {
-                                    checkStates[source.id] = "This source type needs its own adapter."
-                                } else {
-                                    checkStates[source.id] = "Checking manifest…"
-                                    scope.launch {
-                                        val result = StremioAddonRepository.inspect(source.url)
-                                        checkStates[source.id] = result.fold(
-                                            onSuccess = { checked ->
-                                                "Valid · " + checked.manifest.name + " v" + checked.manifest.version + " · " + checked.catalogCount + " catalogs · stream " + if (checked.supportsStream) "yes" else "no"
-                                            },
-                                            onFailure = { error ->
-                                                "Check failed · " + (error.message ?: "Invalid add-on")
-                                            }
-                                        )
-                                    }
-                                }
-                            }) { Text("Check") }
                             Switch(
                                 modifier = Modifier.focusOutline(),
                                 checked = source.enabled,
@@ -152,62 +175,124 @@ fun SourceManagerContent() {
                                     persist()
                                 }
                             )
+                        }
+                        Text(source.url, color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                        checkStates[source.id]?.let { status ->
+                            Text(status, color = if (status.startsWith("Connected")) Color(0xFF81C784) else Color(0xFFFFB74D), style = MaterialTheme.typography.bodySmall)
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (source.kind == KIND_WEBSITE) {
+                                TextButton(modifier = Modifier.focusOutline(), onClick = { onBrowse(source.url) }) { Text("Open website") }
+                            } else {
+                                TextButton(modifier = Modifier.focusOutline(), onClick = {
+                                    checkStates[source.id] = "Checking connection…"
+                                    scope.launch {
+                                        val result = if (source.kind == KIND_PLUGIN) {
+                                            ExtensionManifestRepository.inspect(source.url, ExtensionManifestRepository.KIND_PLUGIN)
+                                        } else {
+                                            StremioAddonRepository.inspect(source.url).map { info ->
+                                                ExtensionManifestInfo(
+                                                    kind = KIND_STREMIO, id = info.manifest.id, name = info.manifest.name,
+                                                    version = info.manifest.version, description = info.manifest.description.orEmpty(),
+                                                    capabilities = buildList {
+                                                        addAll(info.manifest.resources.map { "Resource: $it" })
+                                                        add("Types: ${info.manifest.types.joinToString().ifBlank { "not declared" }}")
+                                                        add("Catalogues: ${info.catalogCount}")
+                                                        add("Title search: ${if (info.manifest.catalogs.any { c -> c.extra.any { it.name.equals("search", true) } }) "yes" else "not declared"}")
+                                                    }
+                                                )
+                                            }
+                                        }
+                                        checkStates[source.id] = result.fold(
+                                            onSuccess = { info -> "Connected · ${info.name} v${info.version} · ${info.capabilities.joinToString(" · ")}" },
+                                            onFailure = { error -> "Check failed · ${error.message ?: "connection error"}" }
+                                        )
+                                    }
+                                }) { Text("Check connection") }
+                            }
                             TextButton(modifier = Modifier.focusOutline(), onClick = {
                                 sources.removeAll { it.id == source.id }
+                                checkStates.remove(source.id)
                                 persist()
                             }) { Text("Remove", color = Color(0xFFFF8A80)) }
                         }
                     }
-                } }
-            }
+                }
+            } }
         }
-        Spacer(Modifier.height(12.dp))
-        Text(
-            "Security: StreamHub saves source URLs but does not execute downloaded scripts or install arbitrary code. Provider-specific adapters and manifest validation are required before a source can supply playable streams.",
-            color = Color(0xFF999999),
-            style = MaterialTheme.typography.bodySmall
-        )
+        Text("Enabled Stremio add-ons are automatically used by title search and the movie stream checker. Disabling an add-on here removes it from those searches. Website sources only open in the built-in browser.", color = Color(0xFF999999), style = MaterialTheme.typography.bodySmall)
     }
 
     if (showAddDialog) {
         AlertDialog(
-            onDismissRequest = { showAddDialog = false; validationError = null },
-            title = { Text("Add a source") },
+            onDismissRequest = { if (!isAdding) { showAddDialog = false; validationError = null } },
+            title = { Text("Add source or extension") },
             text = {
-                Column(modifier = Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = sourceName, onValueChange = { sourceName = it; validationError = null }, label = { Text("Name") }, singleLine = true)
-                    OutlinedTextField(value = sourceUrl, onValueChange = { sourceUrl = it; validationError = null }, label = { Text("Manifest or source URL") }, placeholder = { Text("https://example.com/manifest.json") }, singleLine = true)
-                    Text("Source type", style = MaterialTheme.typography.labelLarge)
-                    listOf("Add-on manifest", "Source repository", "Website adapter").forEach { kind ->
+                Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Choose what you are adding", style = MaterialTheme.typography.labelLarge)
+                    listOf(KIND_STREMIO, KIND_PLUGIN, KIND_WEBSITE).forEach { kind ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            RadioButton(modifier = Modifier.focusOutline(), selected = sourceKind == kind, onClick = { sourceKind = kind })
-                            Text(kind)
+                            RadioButton(modifier = Modifier.focusOutline(), selected = sourceKind == kind, onClick = { sourceKind = kind; validationError = null })
+                            Column {
+                                Text(kind, color = Color.White)
+                                Text(
+                                    when (kind) {
+                                        KIND_STREMIO -> "Manifest URL for catalogue and stream providers"
+                                        KIND_PLUGIN -> "StreamHub plugin manifest URL"
+                                        else -> "Website address to open in StreamHub"
+                                    },
+                                    color = Color.LightGray, style = MaterialTheme.typography.bodySmall
+                                )
+                            }
                         }
                     }
+                    OutlinedTextField(value = sourceName, onValueChange = { sourceName = it; validationError = null }, label = { Text("Name (optional for extensions)") }, singleLine = true)
+                    OutlinedTextField(
+                        value = sourceUrl, onValueChange = { sourceUrl = it; validationError = null },
+                        label = { Text(if (sourceKind == KIND_WEBSITE) "Website address" else "Manifest URL") },
+                        placeholder = { Text(if (sourceKind == KIND_WEBSITE) "https://example.com" else "https://example.com/manifest.json") },
+                        singleLine = true
+                    )
                     validationError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    if (isAdding) Text("Checking and adding…", color = Color.LightGray)
                 }
             },
             confirmButton = {
-                Button(modifier = Modifier.focusOutline(), onClick = {
-                    val name = sourceName.trim()
+                Button(modifier = Modifier.focusOutline(), enabled = !isAdding, onClick = {
                     val url = sourceUrl.trim()
-                    when {
-                        name.isBlank() -> validationError = "Enter a name."
-                        !isValidSourceUrl(url) -> validationError = "Enter a valid HTTPS URL."
-                        sources.any { it.url.equals(url, ignoreCase = true) } -> validationError = "This URL is already added."
-                        else -> {
-                            sources.add(StreamSource(UUID.randomUUID().toString(), name, url, sourceKind))
-                            persist()
-                            sourceName = ""
-                            sourceUrl = ""
-                            sourceKind = "Add-on manifest"
-                            validationError = null
-                            showAddDialog = false
+                    if (!isValidHttpsUrl(url)) {
+                        validationError = "Enter a valid HTTPS URL."
+                    } else if (sources.any { it.url.equals(url, ignoreCase = true) }) {
+                        validationError = "This URL is already connected."
+                    } else {
+                        isAdding = true
+                        scope.launch {
+                            val result = when (sourceKind) {
+                                KIND_STREMIO -> StremioAddonRepository.inspect(url).map { it.manifest.name }
+                                KIND_PLUGIN -> ExtensionManifestRepository.inspect(url, ExtensionManifestRepository.KIND_PLUGIN).map { it.name }
+                                else -> Result.success(sourceName.trim().ifBlank { URI(url).host ?: "Website" })
+                            }
+                            result.fold(
+                                onSuccess = { detectedName ->
+                                    val finalName = sourceName.trim().ifBlank { detectedName }
+                                    val normalizedUrl = if (sourceKind == KIND_WEBSITE || url.endsWith("/manifest.json", true)) url
+                                        else "${url.trimEnd('/')}/manifest.json"
+                                    sources.add(StreamSource(UUID.randomUUID().toString(), finalName, normalizedUrl, sourceKind))
+                                    persist()
+                                    sourceName = ""
+                                    sourceUrl = ""
+                                    sourceKind = KIND_STREMIO
+                                    showAddDialog = false
+                                    validationError = null
+                                },
+                                onFailure = { error -> validationError = error.message ?: "Could not connect to this manifest." }
+                            )
+                            isAdding = false
                         }
                     }
                 }) { Text("Add") }
             },
-            dismissButton = { TextButton(modifier = Modifier.focusOutline(), onClick = { showAddDialog = false; validationError = null }) { Text("Cancel") } }
+            dismissButton = { TextButton(modifier = Modifier.focusOutline(), enabled = !isAdding, onClick = { showAddDialog = false; validationError = null }) { Text("Cancel") } }
         )
     }
 }

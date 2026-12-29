@@ -27,3 +27,7 @@ data class TmdbMovieDto(
         "https://image.tmdb.org/t/p/w1280$it"
     }
 }
+
+data class TmdbExternalIdsDto(
+    @SerializedName("imdb_id") val imdbId: String? = null
+)

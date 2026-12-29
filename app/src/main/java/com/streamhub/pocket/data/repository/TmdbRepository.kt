@@ -33,6 +33,10 @@ class TmdbRepository(
             ).results
         }
     }
+
+    suspend fun movieImdbId(movieId: Int): Result<String?> = runCatching {
+        api.getMovieExternalIds(movieId).imdbId?.takeIf { it.startsWith("tt") }
+    }
 }
 
 /** Converts API failures into actionable messages for the discovery screens. */
