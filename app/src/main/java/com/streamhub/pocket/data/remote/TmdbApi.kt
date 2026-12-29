@@ -21,4 +21,8 @@ interface TmdbApi {
         @Query("language") language: String = "en-US",
         @Query("page") page: Int = 1
     ): TmdbMoviePageDto
+    @GET("movie/{movie_id}/external_ids")
+    suspend fun getMovieExternalIds(
+        @retrofit2.http.Path("movie_id") movieId: Int
+    ): TmdbExternalIdsDto
 }
