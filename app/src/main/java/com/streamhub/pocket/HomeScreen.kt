@@ -325,6 +325,7 @@ private fun MovieDetailsContent(
                     color = MutedText, fontSize = 14.sp, lineHeight = 21.sp)
                 Spacer(Modifier.height(16.dp))
                 InternetArchivePlaybackPanel(movie.id, movie.title ?: "Selected movie", onPlay)
+                ConnectedAddonPlaybackPanel(movie.id, movie.title ?: "Selected movie", onPlay)
             }
         }
     }
