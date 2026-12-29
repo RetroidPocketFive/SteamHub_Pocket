@@ -62,6 +62,10 @@ private fun loadSources(context: Context): List<StreamSource> {
     }.getOrDefault(emptyList())
 }
 
+/** Enabled Stremio manifests configured in Sources & Add-ons. */
+fun configuredStremioSources(context: Context): List<StreamSource> =
+    loadSources(context).filter { it.enabled && it.kind == "Add-on manifest" }
+
 private fun saveSources(context: Context, sources: List<StreamSource>) {
     val json = Gson().toJson(sources)
     context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
