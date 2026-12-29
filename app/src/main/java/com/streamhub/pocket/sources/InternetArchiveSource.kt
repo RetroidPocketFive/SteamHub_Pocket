@@ -48,8 +48,8 @@ object InternetArchiveSource {
 
         fun norm(s: String): String = s.lowercase(Locale.ROOT)
             .replace(Regex("\\b(18|19|20)\\d{2}\\b"), "")
+            .replace(Regex("^(the|a|an)\\\\s+"), "")
             .replace(Regex("[^a-z0-9]"), "")
-            .removePrefix("the").removePrefix("an").removePrefix("a")
         val matches = docs.mapNotNull { el ->
             if (!el.isJsonObject) return@mapNotNull null
             val d = el.asJsonObject
