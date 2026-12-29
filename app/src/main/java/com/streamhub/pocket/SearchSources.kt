@@ -221,6 +221,102 @@ fun SearchContent(
     }
 }
 
+
+/**
+ * Queries every enabled stream-capable add-on with the movie's IMDb ID.
+ * This works even when an add-on has no searchable catalogue.
+ */
+@Composable
+fun ConnectedAddonPlaybackPanel(
+    movieId: Int,
+    title: String,
+    onPlay: (String, Map<String, String>) -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var checking by remember(movieId) { mutableStateOf(false) }
+    var message by remember(movieId) { mutableStateOf("Connected add-ons have not been checked for this title.") }
+    var streams by remember(movieId) {
+        mutableStateOf<List<Pair<String, com.streamhub.pocket.sources.StremioPlayableStream>>>(emptyList())
+    }
+
+    Column(Modifier.fillMaxWidth().padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        Text("CONNECTED ADD-ONS", color = Color.White, style = MaterialTheme.typography.titleSmall)
+        Text(
+            "Check enabled add-ons for this title. Add-ons do not need their own search catalogue, but must accept the title's IMDb ID.",
+            color = Color.LightGray,
+            style = MaterialTheme.typography.bodySmall
+        )
+        Button(
+            enabled = !checking,
+            onClick = {
+                checking = true
+                streams = emptyList()
+                message = "Getting the IMDb title ID and checking connected add-ons…"
+                scope.launch {
+                    val imdbResult = TmdbRepository().movieImdbId(movieId)
+                    val imdbId = imdbResult.getOrNull()
+                    if (imdbId.isNullOrBlank()) {
+                        message = imdbResult.exceptionOrNull()?.let {
+                            "Could not retrieve the IMDb ID: ${it.message ?: "TMDB error"}"
+                        } ?: "TMDB does not provide an IMDb ID for this title."
+                        checking = false
+                        return@launch
+                    }
+
+                    val sources = configuredStremioSources(context)
+                    if (sources.isEmpty()) {
+                        message = "No enabled add-on manifests are configured in Sources & Add-ons."
+                        checking = false
+                        return@launch
+                    }
+
+                    var compatible = 0
+                    var failed = 0
+                    val found = mutableListOf<Pair<String, com.streamhub.pocket.sources.StremioPlayableStream>>()
+                    for (source in sources) {
+                        val manifestUrl = if (source.url.endsWith("/manifest.json", true)) source.url
+                            else "${source.url.trimEnd('/')}/manifest.json"
+                        val manifest = StremioAddonRepository.inspect(manifestUrl).getOrNull()
+                        if (manifest == null || !manifest.supportsStream ||
+                            !manifest.manifest.types.any { it.equals("movie", true) }) {
+                            failed++
+                            continue
+                        }
+                        compatible++
+                        StremioAddonRuntime.streams(manifestUrl, "movie", imdbId).fold(
+                            onSuccess = { result -> result.forEach { found.add(manifest.manifest.name to it) } },
+                            onFailure = { failed++ }
+                        )
+                    }
+                    streams = found
+                    message = when {
+                        compatible == 0 -> "None of the enabled add-ons declares movie stream support."
+                        found.isEmpty() -> "Checked $compatible compatible add-on(s); no direct playable streams were returned." +
+                            if (failed > 0) " $failed could not be checked." else ""
+                        else -> "Found ${found.size} direct stream(s) from ${found.map { it.first }.distinct().size} add-on(s)." +
+                            if (failed > 0) " $failed add-on(s) could not be checked." else ""
+                    }
+                    checking = false
+                }
+            }
+        ) { Text(if (checking) "Checking add-ons…" else "Find streams from all add-ons") }
+
+        Text(message, color = if (streams.isNotEmpty()) Color(0xFF81C784) else Color(0xFFFFB74D), style = MaterialTheme.typography.bodySmall)
+        streams.forEach { (addonName, stream) ->
+            Column(Modifier.fillMaxWidth()) {
+                Text(addonName + " · " + stream.title, color = Color.White, style = MaterialTheme.typography.bodyMedium)
+                stream.description?.takeIf { it.isNotBlank() }?.let {
+                    Text(it, color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                }
+                Button(onClick = { onPlay(stream.url, emptyMap()) }) {
+                    Text("▶ Play")
+                }
+            }
+        }
+    }
+}
+
 @Composable
 fun SourcesContent(onBrowse: (String) -> Unit) {
     var address by remember { mutableStateOf("") }
