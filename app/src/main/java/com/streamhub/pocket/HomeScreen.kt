@@ -79,6 +79,7 @@ fun StreamHubHomeScreen() {
     var headers by remember { mutableStateOf(emptyMap<String, String>()) }
     var browserUrl by remember { mutableStateOf<String?>(null) }
     val searchState = remember { SearchState() }
+    var playingTitle by remember { mutableStateOf<String?>(null) }
     var returnedFromPlayer by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
@@ -106,13 +107,14 @@ fun StreamHubHomeScreen() {
 
     val url = playingUrl
     if (url != null) {
-        PlayerScreen(url, playingOffline, headers, onBack = { playingUrl = null; returnedFromPlayer = true })
+        PlayerScreen(url, playingOffline, headers, playingTitle, onBack = { playingUrl = null; returnedFromPlayer = true })
         return
     }
 
     val site = browserUrl
     if (site != null) {
         SourceBrowser(site, onBack = { browserUrl = null }, onPageChange = { browserUrl = it }, onPlay = { link, extra ->
+            playingTitle = null
             headers = extra
             playingOffline = false
             playingUrl = link
@@ -120,8 +122,9 @@ fun StreamHubHomeScreen() {
         return
     }
 
-    val tabs = listOf("Home", "Search", "Downloads", "Sources & Extensions", "Settings")
+    val tabs = listOf("Home", "Search", "Downloads", "Sources", "Settings")
     fun openTab(tab: String) {
+        if (tab == "Sources") LookupCache.clear()
         selectedTab = tab
         selectedMovie = null
         lastMovieId = null
@@ -154,7 +157,7 @@ fun StreamHubHomeScreen() {
                     MovieDetailsContent(
                         movie = movie,
                         onBack = { selectedMovie = null },
-                        onPlay = { link, extra -> headers = extra; playingOffline = false; playingUrl = link },
+                        onPlay = { link, extra -> playingTitle = movie.title; headers = extra; playingOffline = false; playingUrl = link },
                         onOpenExternal = { browserUrl = it }
                     )
                 } else if (selectedTab == "Downloads") {
@@ -169,12 +172,13 @@ fun StreamHubHomeScreen() {
                             searchState, lastMovieId,
                             onMovieSelected = { lastMovieId = it.id; selectedMovie = it },
                             onPlay = { link, extra -> headers = extra; playingOffline = false; playingUrl = link },
-                            onOpenExternal = { browserUrl = it }
+                            onOpenExternal = { browserUrl = it },
+                            onTitle = { playingTitle = it }
                         )
-                        "Sources & Extensions" -> SourceManagerContent(onBrowse = { browserUrl = it })
+                        "Sources" -> SourceManagerContent(onBrowse = { browserUrl = it })
                         "Settings" -> SettingsContent(
                             takeFocus = returnedFromPlayer,
-                            onPlayTest = { headers = emptyMap(); playingOffline = false; playingUrl = TEST_VIDEO }
+                            onPlayTest = { playingTitle = "Test video"; headers = emptyMap(); playingOffline = false; playingUrl = TEST_VIDEO }
                         )
                     }
                 }
@@ -316,7 +320,8 @@ private fun MovieDetailsContent(
             Button(onClick = onBack, modifier = Modifier.focusRequester(backFocus).focusOutline(),
                 colors = ButtonDefaults.buttonColors(containerColor = Panel, contentColor = Color.White)) { Text("Back") }
             Spacer(Modifier.height(8.dp))
-            Column(Modifier.verticalScroll(rememberScrollState()).focusOutline().focusable().padding(6.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(6.dp)) {
+                Column(Modifier.fillMaxWidth().focusOutline().focusable().padding(4.dp)) {
                 Text(movie.title ?: "Untitled", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                 Text(text = listOfNotNull(movie.releaseDate?.take(4),
                     movie.voteAverage?.let { "★ ${String.format(java.util.Locale.US, "%.1f", it)} / 10" },
@@ -325,6 +330,7 @@ private fun MovieDetailsContent(
                 Spacer(Modifier.height(10.dp))
                 Text(text = movie.overview?.takeIf { it.isNotBlank() } ?: "No synopsis is available for this title.",
                     color = MutedText, fontSize = 14.sp, lineHeight = 21.sp)
+                }
                 Spacer(Modifier.height(16.dp))
                 InternetArchivePlaybackPanel(movie.id, movie.title ?: "Selected movie", onPlay)
                 ConnectedAddonPlaybackPanel(
@@ -398,7 +404,7 @@ private fun SettingsContent(takeFocus: Boolean, onPlayTest: () -> Unit) {
         Spacer(Modifier.height(8.dp))
         DownloadSettings()
         Spacer(Modifier.height(24.dp))
-        Text("Version 0.4.3 (development)", color = MutedText, fontSize = 12.sp)
+        Text("Version 0.4.5 (development)", color = MutedText, fontSize = 12.sp)
         Spacer(Modifier.height(16.dp))
         Text("CREDITS", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
