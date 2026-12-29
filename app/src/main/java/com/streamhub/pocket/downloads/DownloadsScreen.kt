@@ -35,6 +35,25 @@ fun DownloadsScreen(modifier: Modifier = Modifier, onPlay: (String) -> Unit) {
         }
     }
     val service = VideoDownloadService::class.java
+    var pendingDelete by remember { mutableStateOf<Download?>(null) }
+    pendingDelete?.let { download ->
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = { Text("Delete this download?") },
+            text = { Text(DownloadInfo.decode(download.request.data).title) },
+            confirmButton = {
+                TextButton(modifier = Modifier.focusOutline(), onClick = {
+                    DownloadService.sendRemoveDownload(context, service, download.request.id, false)
+                    pendingDelete = null
+                }) { Text("Delete") }
+            },
+            dismissButton = {
+                TextButton(modifier = Modifier.focusOutline(), onClick = { pendingDelete = null }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
 
     LazyColumn(modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         item { Text("Downloads", style = MaterialTheme.typography.headlineMedium) }
@@ -74,7 +93,7 @@ fun DownloadsScreen(modifier: Modifier = Modifier, onPlay: (String) -> Unit) {
                         }) { Text("Pause") }
                     }
                     TextButton(modifier = Modifier.focusOutline(), onClick = {
-                        DownloadService.sendRemoveDownload(context, service, d.request.id, false)
+                        pendingDelete = d
                     }) { Text("Delete") }
                 }
             }
