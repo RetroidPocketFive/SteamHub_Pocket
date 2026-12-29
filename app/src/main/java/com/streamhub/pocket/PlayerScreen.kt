@@ -35,7 +35,7 @@ import com.streamhub.pocket.downloads.*
 @Composable
 fun PlayerScreen(url: String, offline: Boolean, headers: Map<String, String>, onBack: () -> Unit) {
     val context = LocalContext.current
-    var message by remember { mutableStateOf<String?>(null) }
+    var message by remember(url) { mutableStateOf<String?>("Connecting to stream…") }
     val player = remember(url, offline) {
         val saved = if (offline) Downloads.manager(context).downloadIndex.getDownload(url) else null
         val cache = saved?.let {
@@ -47,6 +47,12 @@ fun PlayerScreen(url: String, offline: Boolean, headers: Map<String, String>, on
             DefaultMediaSourceFactory(Downloads.offlineSource(cache)))
         builder.build().apply {
             addListener(object : Player.Listener {
+                override fun onIsPlayingChanged(isPlaying: Boolean) {
+                    if (isPlaying) message = "Playing"
+                }
+                override fun onPlaybackStateChanged(playbackState: Int) {
+                    if (playbackState == Player.STATE_READY) message = "Stream ready — waiting for playback"
+                }
                 override fun onPlayerError(e: PlaybackException) {
                     message = "Playback failed: ${e.errorCodeName}"
                 }

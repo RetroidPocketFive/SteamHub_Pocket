@@ -8,6 +8,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import com.streamhub.pocket.focusOutline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -93,7 +96,7 @@ fun SourceManagerContent() {
             color = Color.LightGray
         )
         Spacer(Modifier.height(14.dp))
-        Button(onClick = { showAddDialog = true }, modifier = Modifier.focusOutline()) { Text("＋  Add source or add-on") }
+        Button(onClick = { validationError = null; showAddDialog = true }, modifier = Modifier.focusOutline()) { Text("＋  Add source or add-on") }
         Spacer(Modifier.height(12.dp))
 
         if (sources.isEmpty()) {
@@ -171,7 +174,7 @@ fun SourceManagerContent() {
             onDismissRequest = { showAddDialog = false; validationError = null },
             title = { Text("Add a source") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(modifier = Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(value = sourceName, onValueChange = { sourceName = it; validationError = null }, label = { Text("Name") }, singleLine = true)
                     OutlinedTextField(value = sourceUrl, onValueChange = { sourceUrl = it; validationError = null }, label = { Text("Manifest or source URL") }, placeholder = { Text("https://example.com/manifest.json") }, singleLine = true)
                     Text("Source type", style = MaterialTheme.typography.labelLarge)

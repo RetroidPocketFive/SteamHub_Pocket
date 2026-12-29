@@ -36,6 +36,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,12 +49,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import kotlinx.coroutines.launch
 import com.streamhub.pocket.downloads.DownloadSettings
 import com.streamhub.pocket.downloads.DownloadsScreen
 import com.streamhub.pocket.data.remote.TmdbMovieDto
 import com.streamhub.pocket.data.repository.TmdbRepository
 import com.streamhub.pocket.data.repository.tmdbErrorMessage
 import com.streamhub.pocket.sources.SourceManagerContent
+import com.streamhub.pocket.sources.ExtensionsScreen
+import com.streamhub.pocket.sources.InternetArchiveSource
 
 private const val TEST_VIDEO =
     "https://storage.googleapis.com/exoplayer-test-media-0/BigBuckBunny_320x180.mp4"
@@ -117,7 +121,7 @@ fun StreamHubHomeScreen() {
         return
     }
 
-    val tabs = listOf("Home", "Search", "Downloads", "Sources", "Settings")
+    val tabs = listOf("Home", "Search", "Downloads", "Sources", "Extensions", "Settings")
     fun openTab(tab: String) {
         selectedTab = tab
         selectedMovie = null
@@ -148,7 +152,7 @@ fun StreamHubHomeScreen() {
             val movie = selectedMovie
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 if (movie != null) {
-                    MovieDetailsContent(movie = movie, onBack = { selectedMovie = null })
+                    MovieDetailsContent(movie = movie, onBack = { selectedMovie = null }, onPlay = { link, extra -> headers = extra; playingOffline = false; playingUrl = link })
                 } else if (selectedTab == "Downloads") {
                     DownloadsScreen { id -> headers = emptyMap(); playingOffline = true; playingUrl = id }
                 } else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
@@ -165,6 +169,7 @@ fun StreamHubHomeScreen() {
                             SourcesContent(onBrowse = { browserUrl = it })
                             SourceManagerContent()
                         }
+                        "Extensions" -> ExtensionsScreen(onPlay = { url, extra -> headers = extra; playingOffline = false; playingUrl = url })
                         "Settings" -> SettingsContent(
                             takeFocus = returnedFromPlayer,
                             onPlayTest = { headers = emptyMap(); playingOffline = false; playingUrl = TEST_VIDEO }
@@ -294,47 +299,68 @@ internal fun MoviePosterCard(movie: TmdbMovieDto, takeFocus: Boolean, onClick: (
 
 
 @Composable
-private fun MovieDetailsContent(movie: TmdbMovieDto, onBack: () -> Unit) {
+private fun MovieDetailsContent(
+    movie: TmdbMovieDto,
+    onBack: () -> Unit,
+    onPlay: (String, Map<String, String>) -> Unit
+) {
     val backFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { backFocus.requestFocus() }
-
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-        AsyncImage(
-            model = movie.posterUrl(),
-            contentDescription = movie.title ?: "Movie poster",
-            modifier = Modifier.width(150.dp).height(225.dp).background(Panel),
-            contentScale = ContentScale.Crop
-        )
+        AsyncImage(model = movie.posterUrl(), contentDescription = movie.title ?: "Movie poster",
+            modifier = Modifier.width(150.dp).height(225.dp).background(Panel), contentScale = ContentScale.Crop)
         Column(Modifier.weight(1f)) {
-            Button(
-                onClick = onBack,
-                modifier = Modifier.focusRequester(backFocus).focusOutline(),
-                colors = ButtonDefaults.buttonColors(containerColor = Panel, contentColor = Color.White)
-            ) {
-                Text("Back")
-            }
+            Button(onClick = onBack, modifier = Modifier.focusRequester(backFocus).focusOutline(),
+                colors = ButtonDefaults.buttonColors(containerColor = Panel, contentColor = Color.White)) { Text("Back") }
             Spacer(Modifier.height(8.dp))
-            // Focusable so the D-pad can move down into a long synopsis and scroll it.
             Column(Modifier.verticalScroll(rememberScrollState()).focusOutline().focusable().padding(6.dp)) {
                 Text(movie.title ?: "Untitled", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                Text(
-                    text = listOfNotNull(
-                        movie.releaseDate?.take(4),
-                        movie.voteAverage?.let { "★ ${String.format(java.util.Locale.US, "%.1f", it)} / 10" },
-                        movie.originalLanguage?.uppercase()
-                    ).joinToString("   •   "),
-                    color = AccentRed, fontSize = 13.sp, fontWeight = FontWeight.SemiBold
-                )
+                Text(text = listOfNotNull(movie.releaseDate?.take(4),
+                    movie.voteAverage?.let { "★ ${String.format(java.util.Locale.US, "%.1f", it)} / 10" },
+                    movie.originalLanguage?.uppercase()).joinToString("   •   "),
+                    color = AccentRed, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(10.dp))
-                Text(
-                    text = movie.overview?.takeIf { it.isNotBlank() } ?: "No synopsis is available for this title.",
-                    color = MutedText, fontSize = 14.sp, lineHeight = 21.sp
+                Text(text = movie.overview?.takeIf { it.isNotBlank() } ?: "No synopsis is available for this title.",
+                    color = MutedText, fontSize = 14.sp, lineHeight = 21.sp)
+                Spacer(Modifier.height(16.dp))
+                InternetArchivePlaybackPanel(movie.id, movie.title ?: "Selected movie", onPlay)
+            }
+        }
+    }
+}
+
+@Composable
+private fun InternetArchivePlaybackPanel(tmdbId: Int, title: String, onPlay: (String, Map<String, String>) -> Unit) {
+    val scope = rememberCoroutineScope()
+    var checking by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf("Internet Archive has not been checked for this title yet.") }
+    var candidates by remember { mutableStateOf<List<com.streamhub.pocket.sources.ArchiveCandidate>>(emptyList()) }
+    var streams by remember { mutableStateOf<List<com.streamhub.pocket.sources.ArchiveStream>>(emptyList()) }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("INTERNET ARCHIVE SOURCE", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        Text("Check for a matching archive item, licence eligibility and playable media.", color = MutedText, fontSize = 12.sp)
+        Button(enabled = !checking, modifier = Modifier.focusOutline(), onClick = {
+            checking = true
+            message = "Searching Internet Archive for $title…"
+            candidates = emptyList()
+            streams = emptyList()
+            scope.launch {
+                InternetArchiveSource.find(tmdbId).fold(
+                    onSuccess = { result -> message = result.message; candidates = result.candidates; streams = result.streams },
+                    onFailure = { error -> message = "Search failed: ${error.message ?: "network or provider error"}" }
                 )
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    "Playback will become available when a compatible source provides this title.",
-                    color = Color(0xFF888888), fontSize = 12.sp
-                )
+                checking = false
+            }
+        }) { Text(if (checking) "Checking…" else "Check Internet Archive") }
+        Text(message, color = if (streams.isNotEmpty()) Color(0xFF81C784) else Color(0xFFFFB74D), fontSize = 12.sp)
+        candidates.forEach { candidate ->
+            Text((if (candidate.permitted) "Eligible: " else "Found, licence check failed: ") +
+                candidate.title + (candidate.year?.let { " ($it)" } ?: ""),
+                color = if (candidate.permitted) Color(0xFF81C784) else Color(0xFFFFB74D), fontSize = 11.sp)
+        }
+        streams.forEach { stream ->
+            Button(onClick = { onPlay(stream.url, stream.headers) }, modifier = Modifier.fillMaxWidth().focusOutline()) {
+                Text("▶ Play · ${stream.quality} · ${stream.title}", maxLines = 1)
             }
         }
     }
