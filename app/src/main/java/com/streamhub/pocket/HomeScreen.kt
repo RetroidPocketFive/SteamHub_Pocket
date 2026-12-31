@@ -366,8 +366,9 @@ private fun InternetArchivePlaybackPanel(tmdbId: Int, title: String, onPlay: (St
         }) { Text(if (checking) "Checking…" else "Check Internet Archive") }
         Text(message, color = if (streams.isNotEmpty()) Color(0xFF81C784) else Color(0xFFFFB74D), fontSize = 12.sp)
         candidates.forEach { candidate ->
-            Text((if (candidate.permitted) "Eligible: " else "Found, licence check failed: ") +
-                candidate.title + (candidate.year?.let { " ($it)" } ?: ""),
+            Text((if (candidate.permitted) "Licence passed: " else "Licence not verified: ") +
+                candidate.title + (candidate.year?.let { " ($it)" } ?: "") +
+                " · Archive ID: " + candidate.identifier,
                 color = if (candidate.permitted) Color(0xFF81C784) else Color(0xFFFFB74D), fontSize = 11.sp)
         }
         streams.forEach { stream ->
