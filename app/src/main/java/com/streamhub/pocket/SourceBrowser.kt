@@ -2,24 +2,37 @@ package com.streamhub.pocket
 
 import android.annotation.SuppressLint
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.view.View
+import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.FrameLayout
 import androidx.activity.compose.BackHandler
-import androidx.compose.runtime.*
-import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import java.io.ByteArrayInputStream
 import java.util.Locale
 
 private fun isVideoLink(url: String): Boolean {
-    val path = Uri.parse(url).path?.lowercase() ?: return false
-    return url.startsWith("https://") &&
-        listOf(".mp4", ".m3u8", ".mpd", ".webm", ".mkv").any { path.endsWith(it) }
+    val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return false
+    if (uri.scheme != "https" && uri.scheme != "http") return false
+    val path = uri.path?.lowercase(Locale.ROOT) ?: return false
+    return listOf(".mp4", ".m3u8", ".mpd", ".webm", ".mkv", ".ism/manifest", ".ismc")
+        .any { path.endsWith(it) }
 }
 
 /** Lightweight in-app blocking for common ad networks and popup providers. */
@@ -37,13 +50,26 @@ private object BrowserAdBlocker {
     fun shouldBlock(rawUrl: String): Boolean {
         val uri = runCatching { Uri.parse(rawUrl) }.getOrNull() ?: return false
         val host = uri.host?.lowercase(Locale.ROOT)?.trimEnd('.') ?: return false
-        return blockedHosts.any { host == it.trim() || host.endsWith(".${it.trim()}") }
+        return blockedHosts.any { host == it || host.endsWith(".$it") }
     }
 
     fun emptyResponse() = WebResourceResponse(
         "text/plain", "UTF-8", 204, "No Content",
         mapOf("Cache-Control" to "no-store"), ByteArrayInputStream(ByteArray(0))
     )
+}
+
+private data class BrowserStreamCandidate(
+    val url: String,
+    val headers: Map<String, String>,
+    val priority: Int
+)
+
+private fun streamPriority(url: String): Int = when {
+    url.substringBefore('?').endsWith(".m3u8", true) -> 4
+    url.substringBefore('?').endsWith(".mpd", true) -> 3
+    url.substringBefore('?').endsWith(".mp4", true) -> 2
+    else -> 1
 }
 
 @SuppressLint("SetJavaScriptEnabled")
@@ -54,74 +80,198 @@ fun SourceBrowser(
     onPageChange: (String) -> Unit,
     onPlay: (String, Map<String, String>) -> Unit
 ) {
-    fun play(view: WebView, url: String) {
+    var webView by remember { mutableStateOf<WebView?>(null) }
+    var streamCandidate by remember { mutableStateOf<BrowserStreamCandidate?>(null) }
+
+    fun play(view: WebView, url: String, requestHeaders: Map<String, String> = emptyMap()) {
         val page = Uri.parse(view.url ?: initialUrl)
         val headers = buildMap {
             put("User-Agent", view.settings.userAgentString)
-            put("Referer", "${page.scheme}://${page.authority}/")
+            if (page.scheme != null && page.authority != null) {
+                put("Referer", "${page.scheme}://${page.authority}/")
+                put("Origin", "${page.scheme}://${page.authority}")
+            }
+            requestHeaders.forEach { (name, value) ->
+                if (name.isNotBlank() && value.isNotBlank() &&
+                    !name.equals("Host", true) &&
+                    !name.equals("Content-Length", true) &&
+                    !name.equals("Connection", true) &&
+                    !name.equals("Accept-Encoding", true)
+                ) put(name, value)
+            }
             CookieManager.getInstance().getCookie(url)?.let { put("Cookie", it) }
         }
         onPlay(url, headers)
     }
 
-    var webView by remember { mutableStateOf<WebView?>(null) }
-    // Android/Retroid Back navigates the page history, then exits the browser.
     BackHandler {
         val web = webView
         if (web != null && web.canGoBack()) web.goBack() else onBack()
     }
 
-    // The WebView now occupies the entire available screen; no website toolbar is drawn.
-    AndroidView(
-        modifier = Modifier.fillMaxSize(),
-        factory = { context ->
-            WebView(context).apply {
-                settings.javaScriptEnabled = true
-                settings.domStorageEnabled = true
-                settings.mediaPlaybackRequiresUserGesture = true
-                settings.javaScriptCanOpenWindowsAutomatically = false
-                settings.setSupportMultipleWindows(true)
-                webView = this
-                webViewClient = object : WebViewClient() {
-                    override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
-                        onPageChange(url)
-                    }
+    Box(Modifier.fillMaxSize()) {
+        AndroidView(
+            modifier = Modifier.fillMaxSize(),
+            factory = { context ->
+                val container = FrameLayout(context)
+                val mainWebView = WebView(context)
+                val mainHandler = Handler(Looper.getMainLooper())
+                var customView: View? = null
+                var customViewCallback: WebChromeClient.CustomViewCallback? = null
 
-                    override fun shouldInterceptRequest(
-                        view: WebView, request: WebResourceRequest
-                    ): WebResourceResponse? {
-                        return if (BrowserAdBlocker.shouldBlock(request.url.toString())) {
-                            BrowserAdBlocker.emptyResponse()
-                        } else {
-                            super.shouldInterceptRequest(view, request)
+                fun configureWebView(target: WebView, isPopup: Boolean = false) {
+                    target.settings.javaScriptEnabled = true
+                    target.settings.domStorageEnabled = true
+                    target.settings.mediaPlaybackRequiresUserGesture = false
+                    target.settings.javaScriptCanOpenWindowsAutomatically = true
+                    target.settings.setSupportMultipleWindows(true)
+
+                    target.webViewClient = object : WebViewClient() {
+                        override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
+                            if (!isPopup) onPageChange(url)
+                        }
+
+                        override fun shouldInterceptRequest(
+                            view: WebView,
+                            request: WebResourceRequest
+                        ): WebResourceResponse? {
+                            val url = request.url.toString()
+                            if (BrowserAdBlocker.shouldBlock(url)) return BrowserAdBlocker.emptyResponse()
+
+                            // Capture the actual media URL requested by the embedded player.
+                            // This gives StreamHub a native playback/download path even when
+                            // the provider's own overlay controls are not wired for WebView.
+                            if (isVideoLink(url)) {
+                                val headers = request.requestHeaders.toMap()
+                                mainHandler.post {
+                                    val next = BrowserStreamCandidate(url, headers, streamPriority(url))
+                                    if (streamCandidate == null || next.priority >= streamCandidate!!.priority) {
+                                        streamCandidate = next
+                                    }
+                                }
+                            }
+                            return super.shouldInterceptRequest(view, request)
+                        }
+
+                        override fun shouldOverrideUrlLoading(
+                            view: WebView,
+                            request: WebResourceRequest
+                        ): Boolean {
+                            val url = request.url.toString()
+                            if (BrowserAdBlocker.shouldBlock(url)) return true
+                            if (isVideoLink(url)) {
+                                play(view, url, request.requestHeaders)
+                                return true
+                            }
+                            return false
                         }
                     }
 
-                    override fun shouldOverrideUrlLoading(
-                        view: WebView, request: WebResourceRequest
-                    ): Boolean {
-                        val url = request.url.toString()
-                        if (BrowserAdBlocker.shouldBlock(url)) return true
-                        if (!isVideoLink(url)) return false
-                        play(view, url)
-                        return true
+                    target.webChromeClient = object : WebChromeClient() {
+                        override fun onShowCustomView(view: View, callback: CustomViewCallback) {
+                            if (customView != null) {
+                                callback.onCustomViewHidden()
+                                return
+                            }
+                            customView = view
+                            customViewCallback = callback
+                            container.addView(
+                                view,
+                                FrameLayout.LayoutParams(
+                                    ViewGroup.LayoutParams.MATCH_PARENT,
+                                    ViewGroup.LayoutParams.MATCH_PARENT
+                                )
+                            )
+                            view.requestFocus()
+                        }
+
+                        override fun onHideCustomView() {
+                            customView?.let { container.removeView(it) }
+                            customView = null
+                            customViewCallback?.onCustomViewHidden()
+                            customViewCallback = null
+                        }
+
+                        override fun onCreateWindow(
+                            view: WebView,
+                            isDialog: Boolean,
+                            isUserGesture: Boolean,
+                            resultMsg: android.os.Message
+                        ): Boolean {
+                            val popup = WebView(view.context)
+                            configureWebView(popup, true)
+                            container.addView(
+                                popup,
+                                FrameLayout.LayoutParams(
+                                    ViewGroup.LayoutParams.MATCH_PARENT,
+                                    ViewGroup.LayoutParams.MATCH_PARENT
+                                )
+                            )
+                            val transport = resultMsg.obj as? WebView.WebViewTransport ?: return false
+                            transport.webView = popup
+                            resultMsg.sendToTarget()
+                            return true
+                        }
+
+                        override fun onCloseWindow(window: WebView) {
+                            if (window.parent === container) {
+                                container.removeView(window)
+                                window.stopLoading()
+                                window.destroy()
+                            }
+                        }
+                    }
+
+                    target.setDownloadListener { url, _, _, mimeType, _ ->
+                        if (url.startsWith("https://", true) &&
+                            (isVideoLink(url) || mimeType.startsWith("video/"))
+                        ) play(target, url)
                     }
                 }
-                webChromeClient = object : WebChromeClient() {
-                    // Reject window.open()/target=_blank popup windows.
-                    override fun onCreateWindow(
-                        view: WebView, isDialog: Boolean, isUserGesture: Boolean,
-                        resultMsg: android.os.Message
-                    ): Boolean = false
-                }
-                setDownloadListener { url, _, _, mimeType, _ ->
-                    if (url.startsWith("https://") &&
-                        (isVideoLink(url) || mimeType.startsWith("video/"))) play(this, url)
-                }
-                loadUrl(initialUrl)
-                requestFocus()
+
+                configureWebView(mainWebView)
+                container.addView(
+                    mainWebView,
+                    FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+                )
+                webView = mainWebView
+                mainWebView.loadUrl(initialUrl)
+                mainWebView.requestFocus()
+                container
+            },
+            update = { container ->
+                val main = (0 until container.childCount)
+                    .map { container.getChildAt(it) }
+                    .filterIsInstance<WebView>()
+                    .firstOrNull()
+                if (main != null) webView = main
             }
-        },
-        update = { webView = it }
-    )
+        )
+
+        streamCandidate?.let { candidate ->
+            Button(
+                onClick = {
+                    val current = webView
+                    if (current != null) play(current, candidate.url, candidate.headers)
+                    else onPlay(candidate.url, candidate.headers)
+                },
+                modifier = Modifier.align(Alignment.BottomEnd).padding(18.dp)
+            ) {
+                Text("Open in StreamHub")
+            }
+        }
+    }
+
+    DisposableEffect(webView) {
+        onDispose {
+            webView?.let {
+                it.stopLoading()
+                it.loadUrl("about:blank")
+                it.destroy()
+            }
+        }
+    }
 }
