@@ -19,7 +19,7 @@ val tmdbReadAccessToken = (
 
 android {
     namespace = "com.streamhub.pocket"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.streamhub.pocket"
