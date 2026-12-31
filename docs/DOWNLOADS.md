@@ -4,7 +4,7 @@ Status: the existing Media3 foundation remains unverified end to end on the Retr
 
 ## Current implementation snapshot
 
-The current code uses Media3 DownloadManager, a DownloadService and one cache per app-visible storage volume. The current start path rejects non-HTTPS URLs and uses Media3 adaptive download preparation. Internal app storage and a removable card's app-specific directory are detected by the current storage helper.
+The current code uses Media3 DownloadManager, a DownloadService and one cache per app-visible storage volume. The current start path rejects non-HTTPS URLs and uses Media3 adaptive download preparation. Stremio direct stream URLs now preserve their declared request headers into playback and the download preparation path. The player keeps its Download action visible when playback controls auto-hide; HTTP-only provider streams show why download is unavailable rather than silently failing. Internal app storage and a removable card's app-specific directory are detected by the current storage helper.
 
 These statements describe source code, not verified device behaviour. Build, service lifecycle, storage, resume and airplane-mode playback still require testing.
 
