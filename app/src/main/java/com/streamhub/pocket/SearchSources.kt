@@ -222,7 +222,7 @@ fun SearchContent(
                     if (stream.url != null) {
                         Button(
                             modifier = Modifier.fillMaxWidth().padding(top = 4.dp).focusOutline(),
-                            onClick = { onTitle(hit.item.name); onPlay(stream.url, emptyMap()) }
+                            onClick = { onTitle(hit.item.name); onPlay(stream.url, stream.headers) }
                         ) {
                             Text("▶ Play · ${stream.title}", maxLines = 1)
                         }
@@ -338,7 +338,7 @@ fun ConnectedAddonPlaybackPanel(
                     Text(it, color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
                 }
                 if (stream.url != null) {
-                    Button(onClick = { onPlay(stream.url, emptyMap()) }, modifier = Modifier.focusOutline()) {
+                    Button(onClick = { onPlay(stream.url, stream.headers) }, modifier = Modifier.focusOutline()) {
                         Text("▶ Play")
                     }
                 }
