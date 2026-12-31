@@ -171,7 +171,7 @@ fun StreamHubHomeScreen() {
                         "Search" -> SearchContent(
                             searchState, lastMovieId,
                             onMovieSelected = { lastMovieId = it.id; selectedMovie = it },
-                            onPlay = { link, extra -> headers = extra; playingOffline = false; playingUrl = link },
+                            onPlay = { link, extra -> playingTitle = movie.title ?: "Selected movie"; headers = extra; playingOffline = false; playingUrl = link },
                             onOpenExternal = { browserUrl = it },
                             onTitle = { playingTitle = it }
                         )
