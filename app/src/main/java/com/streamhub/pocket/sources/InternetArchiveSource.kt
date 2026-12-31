@@ -58,7 +58,17 @@ object InternetArchiveSource {
             val docYear = d.str("year")
             if (norm(name) != norm(title)) return@mapNotNull null
             if (!docYear.isNullOrBlank() && docYear.toIntOrNull()?.let { kotlin.math.abs(it - year) > 1 } == true) return@mapNotNull null
-            val licence = d.str("licenseurl").orEmpty()
+            // Internet Archive may return licenseurl as either a string or an array.
+            // Read both forms so a valid declared licence is not lost during parsing.
+            val licence = d.get("licenseurl")?.let { value ->
+                when {
+                    value.isJsonPrimitive && !value.isJsonNull -> value.asString
+                    value.isJsonArray -> value.asJsonArray.joinToString(" ") { item ->
+                        item.takeIf { it.isJsonPrimitive && !it.isJsonNull }?.asString.orEmpty()
+                    }
+                    else -> ""
+                }
+            }.orEmpty()
             val allowed = year <= 1930 || Regex("publicdomain|creativecommons", RegexOption.IGNORE_CASE).containsMatchIn(licence)
             ArchiveCandidate(id, name, docYear, allowed)
         }.take(4)
@@ -89,7 +99,7 @@ object InternetArchiveSource {
                 }.orEmpty()
             }.getOrDefault(emptyList())
         }
-        val message = if (streams.isEmpty()) "Found ${eligible.size} eligible item(s), but no compatible MP4/MKV file over 50 MB was available."
+        val message = if (streams.isEmpty()) "${eligible.size} item(s) passed the licence check, but none listed a compatible MP4/MKV file larger than 50 MB."
             else "Found ${matches.size} matching item(s); ${streams.size} playable media file(s) passed the provider checks."
         ArchiveLookupResult(message, matches, streams)
     }
