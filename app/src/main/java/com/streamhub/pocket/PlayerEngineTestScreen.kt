@@ -99,14 +99,15 @@ private fun VlcPlaybackTestScreen(
         }
     }
 
-    AndroidView(
-        modifier = Modifier.fillMaxSize().background(Color.Black),
-        factory = { ctx ->
-            VLCVideoLayout(ctx).apply {
-                player.attachViews(this, null, false, true)
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        AndroidView(
+            modifier = Modifier.fillMaxSize(),
+            factory = { ctx ->
+                VLCVideoLayout(ctx).apply {
+                    player.attachViews(this, null, false, true)
+                }
             }
-        }
-    )
+        )
 
     LaunchedEffect(player, url, headers) {
         try {
@@ -168,8 +169,8 @@ private fun VlcPlaybackTestScreen(
         true
     }
 
-    Column(
-        modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0xCC000000)).padding(18.dp),
+        Column(
+            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0xCC000000)).padding(18.dp),
         verticalArrangement = Arrangement.Bottom
     ) {
         Text(title?.takeIf { it.isNotBlank() } ?: "VLC playback test", color = Color.White, style = MaterialTheme.typography.titleMedium)
@@ -211,6 +212,7 @@ private fun VlcPlaybackTestScreen(
                 }
                 player.setRate(speed)
             }) { Text("${speed}×") }
+        }
         }
     }
 }
