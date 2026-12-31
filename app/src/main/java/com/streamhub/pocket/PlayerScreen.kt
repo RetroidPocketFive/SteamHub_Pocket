@@ -186,10 +186,14 @@ fun PlayerScreen(
                         }
                     )
                 }
-                if (!offline) {
-                    TextButton(onClick = { choosing = true }) { Text("Download (Y)") }
-                }
             }
+        }
+        // Keep the download action visible even when Media3 auto-hides its playback controls.
+        if (!offline) {
+            TextButton(
+                onClick = { choosing = true },
+                modifier = Modifier.align(Alignment.TopEnd).padding(top = if (controlsShown) 52.dp else 8.dp, end = 8.dp)
+            ) { Text("Download (Y)") }
         }
         (notice ?: status)?.let {
             Text(
