@@ -339,8 +339,13 @@ fun PlayerScreen(
         title = { Text("Download in original quality to") },
         text = {
             Column {
+                val secureDownload = url.startsWith("https://", ignoreCase = true)
+                if (!secureDownload) {
+                    Text("This provider supplied an HTTP link. Playback can work, but downloads currently require HTTPS.")
+                }
                 Downloads.volumes(context).forEach { volume ->
                     Button(
+                        enabled = secureDownload,
                         onClick = {
                             choosing = false
                             notice = "Preparing…"
