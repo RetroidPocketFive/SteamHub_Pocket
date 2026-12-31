@@ -2,7 +2,7 @@
 
 This branch adds an optional LibVLC playback path for device testing. It does not replace Media3.
 
-## How to test
+## Build verification\n\nThe CI workflow runs the Android debug build and unit tests for this pull request. The generated APK should be treated as a device-test build, not a release build.\n\n## How to test
 
 1. Install the debug APK built from this branch on the Retroid Pocket 5.
 2. Open a movie or series stream from Sources, or use Settings > Play test video.
