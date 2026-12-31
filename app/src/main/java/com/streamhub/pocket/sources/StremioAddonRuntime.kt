@@ -20,7 +20,8 @@ data class StremioPlayableStream(
     val title: String,
     val url: String? = null,
     val externalUrl: String? = null,
-    val description: String? = null
+    val description: String? = null,
+    val headers: Map<String, String> = emptyMap()
 )
 
 private interface StremioRuntimeApi {
@@ -64,11 +65,21 @@ object StremioAddonRuntime {
             val streamUrl = obj.string("url")?.takeIf(::isSafeWebUrl)
             val externalUrl = obj.string("externalUrl")?.takeIf(::isSafeWebUrl)
             if (streamUrl == null && externalUrl == null) return@mapNotNull null
+            // Stremio proxyHeaders.request carries provider-required request headers.
+            // Preserve only simple string values; the player scopes cookies to the source host.
+            val headers = obj.getAsJsonObject("behaviorHints")
+                ?.getAsJsonObject("proxyHeaders")
+                ?.getAsJsonObject("request")
+                ?.entrySet()
+                ?.mapNotNull { (name, value) ->
+                    if (value.isJsonPrimitive && value.asJsonPrimitive.isString) name to value.asString else null
+                }?.toMap().orEmpty()
             StremioPlayableStream(
                 title = obj.string("title") ?: obj.string("name") ?: "Stream",
                 url = streamUrl,
                 externalUrl = externalUrl,
-                description = obj.string("description")
+                description = obj.string("description"),
+                headers = headers
             )
         }.orEmpty()
     }
