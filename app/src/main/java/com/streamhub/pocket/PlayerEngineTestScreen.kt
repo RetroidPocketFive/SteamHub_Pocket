@@ -169,7 +169,7 @@ private fun VlcPlaybackTestScreen(
     }
 
     Column(
-        modifier = Modifier.fillMaxSize().background(Color(0x99000000)).padding(18.dp),
+        modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0xCC000000)).padding(18.dp),
         verticalArrangement = Arrangement.Bottom
     ) {
         Text(title?.takeIf { it.isNotBlank() } ?: "VLC playback test", color = Color.White, style = MaterialTheme.typography.titleMedium)
