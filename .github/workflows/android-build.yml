@@ -73,11 +73,11 @@ jobs:
           OUTPUT="app/build/outputs/apk/debug/StreamHub_Pocket_v${VERSION_NAME}.apk"
           cp "$APK_PATH" "$OUTPUT"
           echo "path=$OUTPUT" >> "$GITHUB_OUTPUT"
-          echo "name=StreamHub_Pocket_v${VERSION_NAME}.apk" >> "$GITHUB_OUTPUT"
+          echo "name=StreamHub_Pocket_v${VERSION_NAME}" >> "$GITHUB_OUTPUT"
       - name: Upload versioned debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: StreamHub_Pocket_v${{ steps.apk_name.outputs.name }}
+          name: ${{ steps.apk_name.outputs.name }}
           path: ${{ steps.apk_name.outputs.path }}
           if-no-files-found: error
           retention-days: 14
