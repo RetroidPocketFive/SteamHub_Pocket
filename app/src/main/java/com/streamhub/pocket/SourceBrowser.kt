@@ -59,6 +59,7 @@ fun SourceBrowser(
 ) {
     fun play(view: WebView, url: String) {
         val page = Uri.parse(view.url ?: initialUrl)
+        DiagnosticLogger.record("browser", "stream_handoff", "page" to page.toString(), "media_url" to url)
         val headers = buildMap {
             put("User-Agent", view.settings.userAgentString)
             put("Referer", "${page.scheme}://${page.authority}/")
