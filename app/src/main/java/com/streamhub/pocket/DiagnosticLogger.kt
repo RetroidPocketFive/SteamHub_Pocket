@@ -47,10 +47,11 @@ object DiagnosticLogger {
         val context = appContext ?: return
         if (!isEnabled(context)) return
         val safeFields = fields.joinToString(" ") { (key, value) ->
-            "\$key=\\"\${sanitise(value?.toString().orEmpty())}\\""
+            String.format(Locale.US, "%s=\\"%s\\"", key, sanitise(value?.toString().orEmpty()))
         }
         val stamp = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSSZ", Locale.US).format(Date())
-        val line = "\$stamp session=\$sessionId category=\${sanitise(category)} event=\${sanitise(event)} \$safeFields\\n"
+        val line = String.format(Locale.US, "%s session=%s category=%s event=%s %s\n",
+            stamp, sessionId, sanitise(category), sanitise(event), safeFields)
         io.execute {
             runCatching {
                 val file = logFile(context)
@@ -70,7 +71,7 @@ object DiagnosticLogger {
         return listOf(
             File(context.filesDir, "diagnostics/streamhub-diagnostics.1.log"),
             logFile(context)
-        ).filter { it.exists() }.joinToString("\\n") { it.readText(Charsets.UTF_8) }
+        ).filter { it.exists() }.joinToString("\n") { it.readText(Charsets.UTF_8) }
             .takeLast(maxChars).ifBlank { "No diagnostic events have been recorded yet." }
     }
 
@@ -88,7 +89,7 @@ object DiagnosticLogger {
                 logFile(context)
             ).filter { it.exists() }.forEach { file ->
                 file.inputStream().buffered().use { it.copyTo(output) }
-                output.write("\\n".toByteArray(Charsets.UTF_8))
+                output.write("\n".toByteArray(Charsets.UTF_8))
             }
         } ?: error("Unable to open the selected export destination")
     }
@@ -98,12 +99,12 @@ object DiagnosticLogger {
 
     private fun sanitise(input: String): String {
         var value = input.replace(
-            Regex("(?i)(https?://[^\\\\s?#]+)(?:\\\\?[^\\\\s#]*)?(?:#[^\\\\s]*)?")
+            Regex("(?i)(https?://[^\\s?#]+)(?:\\?[^\\s#]*)?(?:#[^\\s]*)?")
         ) { it.groupValues[1] }
         value = value.replace(
-            Regex("(?i)(authorization|cookie|set-cookie|token|password|api[_-]?key)=?[^\\\\s,;]*"),
+            Regex("(?i)(authorization|cookie|set-cookie|token|password|api[_-]?key)=?[^\\s,;]*"),
             "\$1=[redacted]"
         )
-        return value.replace(Regex("[\\\\r\\\\n\\\\t]+"), " ").take(500).replace("\\"", "'")
+        return value.replace(Regex("[\\r\\n\\t]+"), " ").take(500).replace("\\"", "'")
     }
 }
