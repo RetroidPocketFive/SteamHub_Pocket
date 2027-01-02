@@ -19,7 +19,8 @@ private val preparing = ConcurrentHashMap.newKeySet<String>()
 
 /** Reads the stream, selects the highest supported quality, then queues it. */
 fun startDownload(context: Context, url: String, name: String?, volumeId: String,
-    headers: Map<String, String>, onResult: (String) -> Unit) {
+    headers: Map<String, String>, maxHeight: Int? = null, page: String? = null,
+    onResult: (String) -> Unit) {
     DiagnosticLogger.record("download", "requested", "url" to url, "title" to name,
         "header_names" to headers.keys.joinToString(","))
     if (!url.startsWith("https://")) {
@@ -27,6 +28,10 @@ fun startDownload(context: Context, url: String, name: String?, volumeId: String
         return onResult("Only HTTPS links can be downloaded.")
     }
     val app = context.applicationContext
+    if (Folder.get(app) == null) {
+        return onResult("No download location. Choose a folder in Settings.")
+    }
+    Folder.prefs(app).edit().remove("done:$url").remove("error:$url").apply()
     if (Downloads.manager(app).downloadIndex.getDownload(url) != null) {
         DiagnosticLogger.record("download", "rejected", "reason" to "already_downloaded")
         return onResult("Already in Downloads. Delete it there to download it again.")
@@ -52,7 +57,8 @@ fun startDownload(context: Context, url: String, name: String?, volumeId: String
                 override fun onPrepared(helper: DownloadHelper) {
                     try {
                         val best = TrackSelectionParameters.Builder(app)
-                            .setForceHighestSupportedBitrate(true).build()
+                            .setForceHighestSupportedBitrate(true)
+                            .setMaxVideoSize(Int.MAX_VALUE, maxHeight ?: Int.MAX_VALUE).build()
                         for (period in 0 until helper.periodCount) {
                             helper.clearTrackSelections(period)
                             helper.addTrackSelection(period, best)
@@ -60,7 +66,7 @@ fun startDownload(context: Context, url: String, name: String?, volumeId: String
                         val title = name?.takeIf { it.isNotBlank() }
                             ?: Uri.parse(url).lastPathSegment?.ifBlank { null } ?: "Video"
                         val request = helper.getDownloadRequest(
-                            url, DownloadInfo(volumeId, title, headers).encode()
+                            url, DownloadInfo(volumeId, title, headers, page).encode()
                         )
                         DownloadService.sendAddDownload(app, VideoDownloadService::class.java, request, false)
                         DiagnosticLogger.record("download", "queued", "title" to title)

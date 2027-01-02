@@ -2,6 +2,9 @@
 
 package com.streamhub.pocket.downloads
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.documentfile.provider.DocumentFile
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -18,11 +21,13 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 @Composable
-fun DownloadsScreen(modifier: Modifier = Modifier, onPlay: (String) -> Unit) {
+fun DownloadsScreen(modifier: Modifier = Modifier, onOpenPage: (String) -> Unit = {}, onPlay: (String) -> Unit) {
     val context = LocalContext.current
     val manager = remember { Downloads.manager(context) }
     var items by remember { mutableStateOf(emptyList<Download>()) }
+    var speeds by remember { mutableStateOf(emptyMap<String, Long>()) }
     LaunchedEffect(Unit) {
+        var last = emptyMap<String, Long>()
         while (true) {
             val saved = withContext(Dispatchers.IO) {
                 buildList {
@@ -31,6 +36,10 @@ fun DownloadsScreen(modifier: Modifier = Modifier, onPlay: (String) -> Unit) {
             }
             val live = manager.currentDownloads.associateBy { it.request.id }
             items = saved.map { live[it.request.id] ?: it }
+            // The loop waits one second, so the byte difference is roughly bytes per second.
+            val now = items.associate { it.request.id to it.bytesDownloaded }
+            speeds = now.mapValues { (id, bytes) -> (bytes - (last[id] ?: bytes)).coerceAtLeast(0) }
+            last = now
             delay(1000)
         }
     }
@@ -55,9 +64,47 @@ fun DownloadsScreen(modifier: Modifier = Modifier, onPlay: (String) -> Unit) {
         )
     }
 
+    var files by remember { mutableStateOf(emptyList<DocumentFile>()) }
+    var refresh by remember { mutableIntStateOf(0) }
+    var removeFile by remember { mutableStateOf<DocumentFile?>(null) }
+    LaunchedEffect(refresh) {
+        while (true) {
+            files = withContext(Dispatchers.IO) { Folder.videos(context) }
+            delay(5000)
+        }
+    }
+    removeFile?.let { file ->
+        AlertDialog(
+            onDismissRequest = { removeFile = null },
+            title = { Text("Delete this file?") },
+            text = { Text(file.name.orEmpty()) },
+            confirmButton = {
+                TextButton(modifier = Modifier.focusOutline(), onClick = {
+                    file.delete(); removeFile = null; refresh++
+                }) { Text("Delete") }
+            },
+            dismissButton = {
+                TextButton(modifier = Modifier.focusOutline(), onClick = { removeFile = null }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
     LazyColumn(modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         item { Text("Downloads", style = MaterialTheme.typography.headlineMedium) }
-        if (items.isEmpty()) item { Text("Play a video, then tap Download.") }
+        item { Text("Storage used: ${"%.1f".format(items.sumOf { it.bytesDownloaded } / 1e9)} GB") }
+        if (items.isEmpty() && files.isEmpty()) item { Text("Nothing here yet. Choose a folder in Settings, then press Y on a video.") }
+        items(files, key = { it.uri.toString() }) { file ->
+            Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                Text(file.name.orEmpty())
+                Text("${file.length() / 1_000_000} MB", style = MaterialTheme.typography.bodySmall)
+                Row {
+                    TextButton(modifier = Modifier.focusOutline(), onClick = { onPlay(file.uri.toString()) }) { Text("Play") }
+                    TextButton(modifier = Modifier.focusOutline(), onClick = { removeFile = file }) { Text("Delete") }
+                }
+            }
+        }
         items(items, key = { it.request.id }) { d ->
             val info = DownloadInfo.decode(d.request.data)
             val volume = Downloads.volumes(context).firstOrNull { it.id == info.volumeId }
@@ -72,12 +119,24 @@ fun DownloadsScreen(modifier: Modifier = Modifier, onPlay: (String) -> Unit) {
                 manager.notMetRequirements != 0 -> "Waiting for allowed network"
                 else -> "Queued"
             }
+            val speed = speeds[d.request.id] ?: 0L
+            val percent = d.percentDownloaded
+            val progress = if (d.state != Download.STATE_DOWNLOADING || speed <= 0) "" else {
+                val left = if (percent > 0) (d.bytesDownloaded * (100 - percent) / percent / speed / 60).toInt() else null
+                " · ${"%.1f".format(speed / 1e6)} MB/s" + (left?.let { " · about ${it + 1} min left" } ?: "")
+            }
             Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
                 Text(info.title)
-                Text("$status · ${volume?.label ?: "removed"} · ${d.bytesDownloaded / 1_000_000} MB",
+                Text("$status · ${volume?.label ?: "removed"} · ${d.bytesDownloaded / 1_000_000} MB$progress",
                     style = MaterialTheme.typography.bodySmall)
                 Row {
                     if (volume == null) return@Row
+                    val page = info.page
+                    if (d.state == Download.STATE_FAILED && page != null) {
+                        TextButton(modifier = Modifier.focusOutline(), onClick = { onOpenPage(page) }) {
+                            Text("Reopen page")
+                        }
+                    }
                     when (d.state) {
                         Download.STATE_COMPLETED ->
                             TextButton(modifier = Modifier.focusOutline(), onClick = { onPlay(d.request.id) }) { Text("Play") }
@@ -104,6 +163,15 @@ fun DownloadsScreen(modifier: Modifier = Modifier, onPlay: (String) -> Unit) {
 @Composable
 fun DownloadSettings() {
     val context = LocalContext.current
+    var folderName by remember { mutableStateOf(Folder.get(context)?.name) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            Folder.set(context, uri)
+            folderName = Folder.get(context)?.name
+        }
+    }
+    Text("Download folder: ${folderName ?: "none (downloads are off)"}")
+    Button({ picker.launch(null) }, Modifier.focusOutline()) { Text("Choose download folder") }
     var wifiOnly by remember { mutableStateOf(Downloads.wifiOnly(context)) }
     var parallel by remember { mutableIntStateOf(Downloads.parallel(context)) }
     Row {

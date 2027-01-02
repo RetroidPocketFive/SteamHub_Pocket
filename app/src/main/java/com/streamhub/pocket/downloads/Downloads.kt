@@ -27,10 +27,11 @@ data class Volume(val id: String, val label: String, val root: File)
 
 /** Stored in DownloadRequest.data so each download remembers its volume and title. */
 data class DownloadInfo(
-    val volumeId: String, val title: String, val headers: Map<String, String> = emptyMap()
+    val volumeId: String, val title: String, val headers: Map<String, String> = emptyMap(),
+    val page: String? = null
 ) {
     fun encode() = JSONObject()
-        .put("volume", volumeId).put("title", title).put("headers", JSONObject(headers))
+        .put("volume", volumeId).put("title", title).put("headers", JSONObject(headers)).put("page", page)
         .toString().toByteArray()
 
     companion object {
@@ -43,7 +44,8 @@ data class DownloadInfo(
             val json = JSONObject(text)
             val h = json.getJSONObject("headers")
             return DownloadInfo(json.getString("volume"), json.getString("title"),
-                h.keys().asSequence().associateWith { h.getString(it) })
+                h.keys().asSequence().associateWith { h.getString(it) },
+                json.optString("page").ifBlank { null })
         }
     }
 }
@@ -137,6 +139,15 @@ object Downloads {
             it.maxParallelDownloads = parallel(app)
             manager = it
             watchCards(app, it)
+            it.addListener(object : DownloadManager.Listener {
+                override fun onDownloadChanged(m: DownloadManager, d: Download, e: Exception?) {
+                    if (d.state == Download.STATE_COMPLETED) Folder.export(app, d)
+                }
+            })
+            // Save anything that finished while the app was closed.
+            it.downloadIndex.getDownloads(Download.STATE_COMPLETED).use { done ->
+                while (done.moveToNext()) Folder.export(app, done.download)
+            }
         }
     }
 
