@@ -2,7 +2,9 @@ package com.streamhub.pocket
 
 import android.annotation.SuppressLint
 import android.net.Uri
+import android.os.SystemClock
 import android.webkit.CookieManager
+import android.webkit.ConsoleMessage
 import android.webkit.WebSettings
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -76,6 +78,7 @@ fun SourceBrowser(
     AndroidView(
         modifier = Modifier.fillMaxSize(),
         factory = { context ->
+            var pageStartedAt = 0L
             WebView(context).apply {
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
@@ -91,6 +94,47 @@ fun SourceBrowser(
                 CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
                 webView = this
                 webViewClient = object : WebViewClient() {
+                    override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
+                        pageStartedAt = SystemClock.elapsedRealtime()
+                        DiagnosticLogger.record("browser", "page_started", "url" to url)
+                    }
+
+                    override fun onPageFinished(view: WebView, url: String) {
+                        val elapsed = if (pageStartedAt > 0L) SystemClock.elapsedRealtime() - pageStartedAt else -1L
+                        DiagnosticLogger.record("browser", "page_finished", "url" to url, "elapsed_ms" to elapsed)
+                    }
+
+                    override fun onReceivedError(
+                        view: WebView, request: WebResourceRequest, error: android.webkit.WebResourceError
+                    ) {
+                        DiagnosticLogger.record("browser", "resource_error",
+                            "url" to request.url.toString(),
+                            "main_frame" to request.isForMainFrame,
+                            "code" to error.errorCode,
+                            "description" to error.description)
+                    }
+
+                    override fun onReceivedHttpError(
+                        view: WebView, request: WebResourceRequest, response: WebResourceResponse
+                    ) {
+                        if (response.statusCode >= 400) {
+                            DiagnosticLogger.record("browser", "http_error",
+                                "url" to request.url.toString(),
+                                "main_frame" to request.isForMainFrame,
+                                "status" to response.statusCode,
+                                "reason" to response.reasonPhrase)
+                        }
+                    }
+
+                    override fun onReceivedSslError(
+                        view: WebView, handler: android.webkit.SslErrorHandler, error: android.net.http.SslError
+                    ) {
+                        DiagnosticLogger.record("browser", "ssl_error",
+                            "url" to error.url,
+                            "primary_error" to error.primaryError)
+                        handler.cancel()
+                    }
+
                     override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
                         onPageChange(url)
                     }
@@ -99,6 +143,7 @@ fun SourceBrowser(
                         view: WebView, request: WebResourceRequest
                     ): WebResourceResponse? {
                         return if (BrowserAdBlocker.shouldBlock(request.url.toString())) {
+                            DiagnosticLogger.record("browser", "blocked_resource", "url" to request.url.toString())
                             BrowserAdBlocker.emptyResponse()
                         } else {
                             super.shouldInterceptRequest(view, request)
@@ -109,17 +154,39 @@ fun SourceBrowser(
                         view: WebView, request: WebResourceRequest
                     ): Boolean {
                         val url = request.url.toString()
+                        DiagnosticLogger.record("browser", "navigation_requested", "url" to url, "gesture" to request.hasGesture())
                         if (BrowserAdBlocker.shouldBlock(url)) return true
                         if (!isVideoLink(url)) return false
                         play(view, url)
                         return true
                     }
                 }
-                webChromeClient = WebChromeClient()
+                webChromeClient = object : WebChromeClient() {
+                    override fun onCreateWindow(
+                        view: WebView, isDialog: Boolean, isUserGesture: Boolean,
+                        resultMsg: android.os.Message
+                    ): Boolean {
+                        DiagnosticLogger.record("browser", "popup_requested",
+                            "user_gesture" to isUserGesture, "dialog" to isDialog)
+                        return false
+                    }
+
+                    override fun onConsoleMessage(message: ConsoleMessage): Boolean {
+                        if (message.messageLevel() == ConsoleMessage.MessageLevel.ERROR) {
+                            DiagnosticLogger.record("browser", "javascript_error",
+                                "message" to message.message(),
+                                "source" to message.sourceId(),
+                                "line" to message.lineNumber())
+                        }
+                        return super.onConsoleMessage(message)
+                    }
+                }
                 setDownloadListener { url, _, _, mimeType, _ ->
+                    DiagnosticLogger.record("browser", "download_requested", "url" to url, "mime" to mimeType)
                     if (url.startsWith("https://") &&
                         (isVideoLink(url) || mimeType.startsWith("video/"))) play(this, url)
                 }
+                DiagnosticLogger.record("browser", "open_provider", "url" to initialUrl)
                 loadUrl(initialUrl)
                 requestFocus()
             }
