@@ -10,12 +10,24 @@ val localProperties = Properties().apply {
     val propertiesFile = rootProject.file("local.properties")
     if (propertiesFile.exists()) propertiesFile.inputStream().use { load(it) }
 }
+fun kotlinStringLiteral(value: String): String = value
+    .replace("\\", "\\\\")
+    .replace("\"", "\\\"")
+    .replace("\r", "\\r")
+    .replace("\n", "\\n")
+
 val tmdbReadAccessToken = (
     localProperties.getProperty("TMDB_READ_ACCESS_TOKEN")
         ?: providers.gradleProperty("TMDB_READ_ACCESS_TOKEN").orNull
         ?: System.getenv("TMDB_READ_ACCESS_TOKEN")
         ?: ""
-).trim().replace("\\", "\\\\").replace("\"", "\\\"")
+).trim()
+val defaultStremioAddons = (
+    localProperties.getProperty("STREAMHUB_DEFAULT_ADDONS")
+        ?: providers.gradleProperty("STREAMHUB_DEFAULT_ADDONS").orNull
+        ?: System.getenv("STREAMHUB_DEFAULT_ADDONS")
+        ?: ""
+).trim()
 
 android {
     namespace = "com.streamhub.pocket"
@@ -27,7 +39,10 @@ android {
         targetSdk = 35
         versionCode = 10
         versionName = "0.4.5"
-        buildConfigField("String", "TMDB_READ_ACCESS_TOKEN", "\"$tmdbReadAccessToken\"")
+        val tmdbBuildConfigLiteral = "\"" + kotlinStringLiteral(tmdbReadAccessToken) + "\""
+        val addonsBuildConfigLiteral = "\"" + kotlinStringLiteral(defaultStremioAddons) + "\""
+        buildConfigField("String", "TMDB_READ_ACCESS_TOKEN", tmdbBuildConfigLiteral)
+        buildConfigField("String", "DEFAULT_STREMIO_ADDONS", addonsBuildConfigLiteral)
     }
 
     buildFeatures {

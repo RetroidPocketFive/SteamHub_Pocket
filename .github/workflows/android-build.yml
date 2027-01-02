@@ -55,10 +55,29 @@ jobs:
         run: gradle --no-daemon testDebugUnitTest assembleDebug --stacktrace
         env:
           TMDB_READ_ACCESS_TOKEN: ${{ secrets.TMDB_READ_ACCESS_TOKEN || vars.TMDB_READ_ACCESS_TOKEN }}
-      - name: Upload debug APK
+          STREAMHUB_DEFAULT_ADDONS: ${{ secrets.STREAMHUB_DEFAULT_ADDONS || vars.STREAMHUB_DEFAULT_ADDONS }}
+      - name: Rename APK with app version and build number
+        id: apk_name
+        shell: bash
+        run: |
+          VERSION_NAME=$(grep -m1 'versionName =' app/build.gradle.kts | cut -d '"' -f2)
+          if [ -z "$VERSION_NAME" ]; then
+            echo "::error::Could not read versionName from app/build.gradle.kts"
+            exit 1
+          fi
+          APK_PATH=$(find app/build/outputs/apk/debug -maxdepth 1 -type f -name '*.apk' | head -n 1)
+          if [ -z "$APK_PATH" ]; then
+            echo "::error::Debug APK was not produced"
+            exit 1
+          fi
+          OUTPUT="app/build/outputs/apk/debug/StreamHub_Pocket_v${VERSION_NAME}_#${GITHUB_RUN_NUMBER}.apk"
+          cp "$APK_PATH" "$OUTPUT"
+          echo "path=$OUTPUT" >> "$GITHUB_OUTPUT"
+          echo "name=StreamHub_Pocket_v${VERSION_NAME}_build${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+      - name: Upload versioned debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: StreamHubPocket-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          name: ${{ steps.apk_name.outputs.name }}
+          path: ${{ steps.apk_name.outputs.path }}
           if-no-files-found: error
           retention-days: 14
