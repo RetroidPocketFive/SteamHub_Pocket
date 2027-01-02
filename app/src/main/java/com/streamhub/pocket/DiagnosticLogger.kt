@@ -37,7 +37,7 @@ object DiagnosticLogger {
                 "sdk" to Build.VERSION.SDK_INT,
                 "app_version" to BuildConfig.VERSION_NAME,
                 "webview_package" to runCatching {
-                    android.webkit.WebView.getCurrentWebViewPackage(context)?.versionName
+                    android.webkit.WebView.getCurrentWebViewPackage()?.versionName
                 }.getOrNull()
             )
         }
