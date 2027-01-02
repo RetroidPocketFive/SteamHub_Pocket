@@ -424,7 +424,6 @@ fun SourceBrowser(
             }
         )
     }
-    }
 
     DisposableEffect(webView) {
         onDispose {
