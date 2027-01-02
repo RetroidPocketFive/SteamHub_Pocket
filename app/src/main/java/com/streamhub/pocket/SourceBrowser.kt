@@ -10,6 +10,9 @@ import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
+import android.webkit.SslErrorHandler
+import android.net.http.SslError
+import android.content.Intent
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
@@ -19,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -82,6 +86,8 @@ fun SourceBrowser(
 ) {
     var webView by remember { mutableStateOf<WebView?>(null) }
     var streamCandidate by remember { mutableStateOf<BrowserStreamCandidate?>(null) }
+    var browserError by remember { mutableStateOf<String?>(null) }
+    var pageLoading by remember { mutableStateOf(true) }
 
     fun play(view: WebView, url: String, requestHeaders: Map<String, String> = emptyMap()) {
         val page = Uri.parse(view.url ?: initialUrl)
@@ -125,8 +131,51 @@ fun SourceBrowser(
                     target.settings.mediaPlaybackRequiresUserGesture = false
                     target.settings.javaScriptCanOpenWindowsAutomatically = true
                     target.settings.setSupportMultipleWindows(true)
+                    // Provider pages commonly use cross-site cookies for their embedded player.
+                    CookieManager.getInstance().setAcceptThirdPartyCookies(target, true)
 
                     target.webViewClient = object : WebViewClient() {
+                        override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
+                            pageLoading = true
+                            browserError = null
+                            if (!isPopup) onPageChange(url)
+                        }
+
+                        override fun onPageFinished(view: WebView, url: String) {
+                            pageLoading = false
+                        }
+
+                        override fun onReceivedError(
+                            view: WebView,
+                            request: WebResourceRequest,
+                            error: android.webkit.WebResourceError
+                        ) {
+                            if (request.isForMainFrame) {
+                                pageLoading = false
+                                browserError = "Page could not load: ${error.description} (error ${error.errorCode})."
+                            }
+                        }
+
+                        override fun onReceivedHttpError(
+                            view: WebView,
+                            request: WebResourceRequest,
+                            response: WebResourceResponse
+                        ) {
+                            if (request.isForMainFrame && response.statusCode >= 400) {
+                                pageLoading = false
+                                browserError = "The provider returned HTTP ${response.statusCode} ${response.reasonPhrase}."
+                            }
+                        }
+
+                        override fun onReceivedSslError(
+                            view: WebView,
+                            handler: SslErrorHandler,
+                            error: SslError
+                        ) {
+                            pageLoading = false
+                            browserError = "Secure connection failed. StreamHub blocked the page because its certificate could not be verified."
+                            handler.cancel()
+                        }
                         override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
                             if (!isPopup) onPageChange(url)
                         }
@@ -168,6 +217,9 @@ fun SourceBrowser(
                     }
 
                     target.webChromeClient = object : WebChromeClient() {
+                        override fun onProgressChanged(view: WebView, newProgress: Int) {
+                            if (newProgress >= 100) pageLoading = false
+                        }
                         override fun onShowCustomView(view: View, callback: CustomViewCallback) {
                             if (customView != null) {
                                 callback.onCustomViewHidden()
@@ -250,6 +302,29 @@ fun SourceBrowser(
                 if (main != null) webView = main
             }
         )
+
+        if (pageLoading && browserError == null) {
+            Text("Loading provider page…", modifier = Modifier.align(Alignment.TopCenter).padding(12.dp))
+        }
+        browserError?.let { message ->
+            androidx.compose.material3.Card(
+                modifier = Modifier.align(Alignment.Center).padding(20.dp)
+            ) {
+                androidx.compose.foundation.layout.Column(Modifier.padding(18.dp)) {
+                    Text("Provider page did not load")
+                    Text(message, modifier = Modifier.padding(top = 8.dp, bottom = 12.dp))
+                    androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = { browserError = null; pageLoading = true; webView?.reload() }) { Text("Retry") }
+                        OutlinedButton(onClick = {
+                            runCatching {
+                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(initialUrl))
+                                webView?.context?.startActivity(intent)
+                            }
+                        }) { Text("Open in browser") }
+                    }
+                }
+            }
+        }
 
         streamCandidate?.let { candidate ->
             Button(
