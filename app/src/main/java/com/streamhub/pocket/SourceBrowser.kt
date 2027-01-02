@@ -175,6 +175,7 @@ fun SourceBrowser(
                     target.webViewClient = object : WebViewClient() {
                         override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
                             pageStartedAt = SystemClock.elapsedRealtime()
+                            if (!isPopup) streamCandidate = null // belongs to the previous page
                             DiagnosticLogger.record("browser", "page_started", "url" to url, "popup" to isPopup)
                         }
 
