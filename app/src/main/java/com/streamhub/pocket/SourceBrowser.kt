@@ -136,15 +136,13 @@ fun SourceBrowser(
 
                     target.webViewClient = object : WebViewClient() {
                         override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
-                            if (!isPopup) {
-                                pageLoading = true
-                                browserError = null
-                                onPageChange(url)
-                            }
+                            pageLoading = true
+                            browserError = null
+                            if (!isPopup) onPageChange(url)
                         }
 
                         override fun onPageFinished(view: WebView, url: String) {
-                            if (!isPopup) pageLoading = false
+                            pageLoading = false
                         }
 
                         override fun onReceivedError(
@@ -152,7 +150,7 @@ fun SourceBrowser(
                             request: WebResourceRequest,
                             error: android.webkit.WebResourceError
                         ) {
-                            if (!isPopup && request.isForMainFrame) {
+                            if (request.isForMainFrame) {
                                 pageLoading = false
                                 browserError = "Page could not load: ${error.description} (error ${error.errorCode})."
                             }
@@ -163,7 +161,7 @@ fun SourceBrowser(
                             request: WebResourceRequest,
                             response: WebResourceResponse
                         ) {
-                            if (!isPopup && request.isForMainFrame && response.statusCode >= 400) {
+                            if (request.isForMainFrame && response.statusCode >= 400) {
                                 pageLoading = false
                                 browserError = "The provider returned HTTP ${response.statusCode} ${response.reasonPhrase}."
                             }
@@ -174,10 +172,8 @@ fun SourceBrowser(
                             handler: SslErrorHandler,
                             error: SslError
                         ) {
-                            if (!isPopup) {
-                                pageLoading = false
-                                browserError = "Secure connection failed. StreamHub blocked the page because its certificate could not be verified."
-                            }
+                            pageLoading = false
+                            browserError = "Secure connection failed. StreamHub blocked the page because its certificate could not be verified."
                             handler.cancel()
                         }
                         override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
@@ -222,7 +218,7 @@ fun SourceBrowser(
 
                     target.webChromeClient = object : WebChromeClient() {
                         override fun onProgressChanged(view: WebView, newProgress: Int) {
-                            if (!isPopup && newProgress >= 100) pageLoading = false
+                            if (newProgress >= 100) pageLoading = false
                         }
                         override fun onShowCustomView(view: View, callback: CustomViewCallback) {
                             if (customView != null) {
