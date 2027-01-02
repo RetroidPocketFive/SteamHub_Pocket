@@ -4,6 +4,7 @@ package com.streamhub.pocket.downloads
 
 import android.content.Context
 import android.net.Uri
+import com.streamhub.pocket.DiagnosticLogger
 import androidx.media3.common.TrackSelectionParameters
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.offline.DownloadHelper
@@ -19,12 +20,22 @@ private val preparing = ConcurrentHashMap.newKeySet<String>()
 /** Reads the stream, selects the highest supported quality, then queues it. */
 fun startDownload(context: Context, url: String, name: String?, volumeId: String,
     headers: Map<String, String>, onResult: (String) -> Unit) {
-    if (!url.startsWith("https://")) return onResult("Only HTTPS links can be downloaded.")
+    DiagnosticLogger.record("download", "requested", "url" to url, "title" to name,
+        "header_names" to headers.keys.joinToString(","))
+    if (!url.startsWith("https://")) {
+        DiagnosticLogger.record("download", "rejected", "reason" to "non_https")
+        return onResult("Only HTTPS links can be downloaded.")
+    }
     val app = context.applicationContext
     if (Downloads.manager(app).downloadIndex.getDownload(url) != null) {
+        DiagnosticLogger.record("download", "rejected", "reason" to "already_downloaded")
         return onResult("Already in Downloads. Delete it there to download it again.")
     }
-    if (!preparing.add(url)) return onResult("This video is already being prepared.")
+    if (!preparing.add(url)) {
+        DiagnosticLogger.record("download", "rejected", "reason" to "already_preparing")
+        return onResult("This video is already being prepared.")
+    }
+    DiagnosticLogger.record("download", "preparation_started")
 
     val scope = MainScope()
     fun finish(message: String) {
@@ -52,8 +63,10 @@ fun startDownload(context: Context, url: String, name: String?, volumeId: String
                             url, DownloadInfo(volumeId, title, headers).encode()
                         )
                         DownloadService.sendAddDownload(app, VideoDownloadService::class.java, request, false)
+                        DiagnosticLogger.record("download", "queued", "title" to title)
                         finish("Added to Downloads.")
                     } catch (e: Exception) {
+                        DiagnosticLogger.record("download", "queue_error", "type" to e.javaClass.simpleName, "message" to e.message)
                         finish("Could not download: ${e.message}")
                     } finally {
                         helper.release()
@@ -62,10 +75,12 @@ fun startDownload(context: Context, url: String, name: String?, volumeId: String
 
                 override fun onPrepareError(helper: DownloadHelper, e: IOException) {
                     helper.release()
+                    DiagnosticLogger.record("download", "prepare_error", "type" to e.javaClass.simpleName, "message" to e.message)
                     finish("Could not read this stream: ${e.message}")
                 }
             })
         } catch (e: Exception) {
+            DiagnosticLogger.record("download", "preparation_error", "type" to e.javaClass.simpleName, "message" to e.message)
             finish("Could not prepare this stream: ${e.message}")
         }
     }
