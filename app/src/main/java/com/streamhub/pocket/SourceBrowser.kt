@@ -425,9 +425,11 @@ fun SourceBrowser(
         )
     }
 
-    DisposableEffect(webView) {
+    // Keep the latest WebView reference without restarting the effect when it is assigned.
+    val currentWebView by rememberUpdatedState(webView)
+    DisposableEffect(Unit) {
         onDispose {
-            webView?.let {
+            currentWebView?.let {
                 it.stopLoading()
                 it.loadUrl("about:blank")
                 it.destroy()
