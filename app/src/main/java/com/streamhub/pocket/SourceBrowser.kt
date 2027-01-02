@@ -129,8 +129,8 @@ fun SourceBrowser(
                     target.settings.javaScriptEnabled = true
                     target.settings.domStorageEnabled = true
                     target.settings.mediaPlaybackRequiresUserGesture = false
-                    target.settings.javaScriptCanOpenWindowsAutomatically = true
-                    target.settings.setSupportMultipleWindows(true)
+                    target.settings.javaScriptCanOpenWindowsAutomatically = false
+                    target.settings.setSupportMultipleWindows(false)
                     // Provider pages commonly use cross-site cookies for their embedded player.
                     CookieManager.getInstance().setAcceptThirdPartyCookies(target, true)
 
@@ -244,26 +244,15 @@ fun SourceBrowser(
                             customViewCallback = null
                         }
 
+                        // Popup WebViews previously covered the main provider page and
+                        // could leave a permanent blank layer. Keep popups disabled while
+                        // preserving media-request detection in the main WebView.
                         override fun onCreateWindow(
                             view: WebView,
                             isDialog: Boolean,
                             isUserGesture: Boolean,
                             resultMsg: android.os.Message
-                        ): Boolean {
-                            val popup = WebView(view.context)
-                            configureWebView(popup, true)
-                            container.addView(
-                                popup,
-                                FrameLayout.LayoutParams(
-                                    ViewGroup.LayoutParams.MATCH_PARENT,
-                                    ViewGroup.LayoutParams.MATCH_PARENT
-                                )
-                            )
-                            val transport = resultMsg.obj as? WebView.WebViewTransport ?: return false
-                            transport.webView = popup
-                            resultMsg.sendToTarget()
-                            return true
-                        }
+                        ): Boolean = false
 
                         override fun onCloseWindow(window: WebView) {
                             if (window.parent === container) {
