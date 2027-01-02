@@ -172,10 +172,8 @@ fun SourceBrowser(
                             handler: SslErrorHandler,
                             error: SslError
                         ) {
-                            if (true) {
-                                pageLoading = false
-                                browserError = "Secure connection failed. StreamHub blocked the page because its certificate could not be verified."
-                            }
+                            pageLoading = false
+                            browserError = "Secure connection failed. StreamHub blocked the page because its certificate could not be verified."
                             handler.cancel()
                         }
                         override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
