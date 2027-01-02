@@ -7,6 +7,7 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import androidx.media3.exoplayer.offline.DownloadService
 import com.streamhub.pocket.downloads.VideoDownloadService
+import com.streamhub.pocket.sources.DefaultAddonInstaller
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.material3.MaterialTheme
@@ -48,6 +49,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         DiagnosticLogger.initialize(this)
         DiagnosticLogger.record("app", "session_started", "version" to BuildConfig.VERSION_NAME)
+        DefaultAddonInstaller.install(this, BuildConfig.DEFAULT_STREMIO_ADDONS)
         if (Build.VERSION.SDK_INT >= 33) {
             requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1)
         }
