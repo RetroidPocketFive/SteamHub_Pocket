@@ -47,7 +47,7 @@ object DiagnosticLogger {
         val context = appContext ?: return
         if (!isEnabled(context)) return
         val safeFields = fields.joinToString(" ") { (key, value) ->
-            String.format(Locale.US, "%s=\\"%s\\"", key, sanitise(value?.toString().orEmpty()))
+            String.format(Locale.US, "%s=[%s]", key, sanitise(value?.toString().orEmpty()))
         }
         val stamp = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSSZ", Locale.US).format(Date())
         val line = String.format(Locale.US, "%s session=%s category=%s event=%s %s\n",
@@ -105,6 +105,6 @@ object DiagnosticLogger {
             Regex("(?i)(authorization|cookie|set-cookie|token|password|api[_-]?key)=?[^\\s,;]*"),
             "\$1=[redacted]"
         )
-        return value.replace(Regex("[\\r\\n\\t]+"), " ").take(500).replace("\\"", "'")
+        return value.replace(Regex("[\\r\\n\\t]+"), " ").take(500).replace("\"", "'")
     }
 }
