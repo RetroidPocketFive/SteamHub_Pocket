@@ -4,7 +4,7 @@
 2. Optionally add `STREAMHUB_DEFAULT_ADDONS` as a repository secret (or variable) to preload your personal Stremio add-ons. Put one HTTPS add-on base URL or `/manifest.json` URL on each line. Do not include passwords or other credentials in these URLs.
 3. Push changes to `feature/0.4.3` to build the isolated 0.4.3 test APK. Pushes to `main` and pull requests targeting `main` are also supported.
 4. Open Actions and select the latest **Android debug APK** run for the feature branch.
-5. Download the `StreamHubPocket-debug-apk` artifact from a successful run.
+5. Download the `StreamHub_Pocket_v<version>_build<run-number>` artifact from a successful run. The APK inside is named `StreamHub_Pocket_v<version>_#<run-number>.apk`.
 
 The workflow runs unit tests before assembling the debug APK. For local development, add `TMDB_READ_ACCESS_TOKEN=your_v4_read_access_token` and optionally `STREAMHUB_DEFAULT_ADDONS=https://addon-one.example\nhttps://addon-two.example` to an untracked project-root `local.properties` file. Never commit credentials or private configuration.
 
