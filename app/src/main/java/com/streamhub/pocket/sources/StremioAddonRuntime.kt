@@ -1,6 +1,7 @@
 package com.streamhub.pocket.sources
 
 import android.net.Uri
+import com.streamhub.pocket.DiagnosticLogger
 import com.google.gson.JsonObject
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
@@ -39,8 +40,14 @@ object StremioAddonRuntime {
             .create(StremioRuntimeApi::class.java)
     }
 
-    suspend fun catalog(manifestUrl: String, type: String, catalogId: String): Result<List<StremioCatalogItem>> = runCatching {
-        parseCatalog(api.getJson(endpoint(manifestUrl, "catalog", type, catalogId)), type)
+    suspend fun catalog(manifestUrl: String, type: String, catalogId: String): Result<List<StremioCatalogItem>> {
+        DiagnosticLogger.record("addon", "catalog_requested", "manifest" to manifestUrl, "type" to type, "catalog" to catalogId)
+        val result = runCatching {
+            parseCatalog(api.getJson(endpoint(manifestUrl, "catalog", type, catalogId)), type)
+        }
+        result.onSuccess { DiagnosticLogger.record("addon", "catalog_result", "count" to it.size) }
+            .onFailure { DiagnosticLogger.record("addon", "catalog_error", "type" to it.javaClass.simpleName, "message" to it.message) }
+        return result
     }
 
     /** Searches only catalogs whose manifest declares the requested extra field. */
@@ -50,16 +57,25 @@ object StremioAddonRuntime {
         catalogId: String,
         extraName: String,
         query: String
-    ): Result<List<StremioCatalogItem>> = runCatching {
-        require(extraName.isNotBlank()) { "Search parameter is missing." }
-        require(query.isNotBlank()) { "Enter a title to search." }
-        val url = endpoint(manifestUrl, "catalog", type, catalogId, extraName, query)
-        parseCatalog(api.getJson(url), type)
+    ): Result<List<StremioCatalogItem>> {
+        DiagnosticLogger.record("addon", "search_requested", "manifest" to manifestUrl, "type" to type,
+            "catalog" to catalogId, "query_length" to query.length)
+        val result = runCatching {
+            require(extraName.isNotBlank()) { "Search parameter is missing." }
+            require(query.isNotBlank()) { "Enter a title to search." }
+            val url = endpoint(manifestUrl, "catalog", type, catalogId, extraName, query)
+            parseCatalog(api.getJson(url), type)
+        }
+        result.onSuccess { DiagnosticLogger.record("addon", "search_result", "count" to it.size) }
+            .onFailure { DiagnosticLogger.record("addon", "search_error", "type" to it.javaClass.simpleName, "message" to it.message) }
+        return result
     }
 
-    suspend fun streams(manifestUrl: String, type: String, itemId: String): Result<List<StremioPlayableStream>> = runCatching {
-        val json = api.getJson(endpoint(manifestUrl, "stream", type, itemId))
-        (json.getAsJsonArray("streams") ?: json.getAsJsonObject("result")?.getAsJsonArray("streams"))?.mapNotNull { item ->
+    suspend fun streams(manifestUrl: String, type: String, itemId: String): Result<List<StremioPlayableStream>> {
+        DiagnosticLogger.record("addon", "streams_requested", "manifest" to manifestUrl, "type" to type, "item_id" to itemId)
+        val result = runCatching {
+            val json = api.getJson(endpoint(manifestUrl, "stream", type, itemId))
+            (json.getAsJsonArray("streams") ?: json.getAsJsonObject("result")?.getAsJsonArray("streams"))?.mapNotNull { item ->
             if (!item.isJsonObject) return@mapNotNull null
             val obj = item.asJsonObject
             val streamUrl = obj.string("url")?.takeIf(::isSafeWebUrl)
@@ -81,7 +97,11 @@ object StremioAddonRuntime {
                 description = obj.string("description"),
                 headers = headers
             )
-        }.orEmpty()
+            }.orEmpty()
+        }
+        result.onSuccess { DiagnosticLogger.record("addon", "streams_result", "count" to it.size) }
+            .onFailure { DiagnosticLogger.record("addon", "streams_error", "type" to it.javaClass.simpleName, "message" to it.message) }
+        return result
     }
 
     private fun parseCatalog(json: JsonObject, fallbackType: String): List<StremioCatalogItem> =
