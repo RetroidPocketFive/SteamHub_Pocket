@@ -136,15 +136,17 @@ private fun VlcPlaybackTestScreen(
             player.play()
             DiagnosticLogger.record("playback", "play_requested", "engine" to "VLC")
             status = "VLC is opening the stream…"
-            repeat(30) {
+            var started = false
+            for (attempt in 0 until 30) {
                 delay(500)
                 if (player.isPlaying) {
                     DiagnosticLogger.record("playback", "playback_started", "engine" to "VLC")
                     status = "Playing with VLC"
-                    return@repeat
+                    started = true
+                    break
                 }
             }
-            if (!player.isPlaying) {
+            if (!started) {
                 DiagnosticLogger.record("playback", "start_timeout", "engine" to "VLC")
                 status = "VLC has not started playback. The stream may be unsupported or unavailable."
             }
