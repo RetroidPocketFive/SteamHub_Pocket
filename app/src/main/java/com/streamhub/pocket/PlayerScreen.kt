@@ -44,9 +44,11 @@ fun PlayerScreen(
     offline: Boolean,
     headers: Map<String, String>,
     title: String?,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onControls: (Boolean) -> Unit = {}
 ) {
     val context = LocalContext.current
+    val local = url.startsWith("content:") // a file in the download folder
     var status by remember(url) { mutableStateOf<String?>("Connecting…") }
     var notice by remember(url) { mutableStateOf<String?>(null) }
     var showTracks by remember { mutableStateOf(false) }
@@ -70,8 +72,17 @@ fun PlayerScreen(
         }
         val builder = ExoPlayer.Builder(context)
         if (!offline) builder.setMediaSourceFactory(
-            DefaultMediaSourceFactory(httpSource(url, headers))
+            DefaultMediaSourceFactory(
+                androidx.media3.datasource.DefaultDataSource.Factory(context, httpSource(url, headers))
+            )
         )
+        val partial = if (offline || local) null else
+            Downloads.manager(context).downloadIndex.getDownload(url)?.let {
+                Downloads.cache(context, DownloadInfo.decode(it.request.data).volumeId)
+            }
+        if (partial != null) builder.setMediaSourceFactory(DefaultMediaSourceFactory(
+            Downloads.offlineSource(partial).setUpstreamDataSourceFactory(httpSource(url, headers))
+        ))
         if (cache != null) builder.setMediaSourceFactory(
             DefaultMediaSourceFactory(Downloads.offlineSource(cache))
         )
@@ -103,7 +114,7 @@ fun PlayerScreen(
             })
             if (offline) {
                 if (saved != null && cache != null) {
-                    setMediaItem(saved.request.toMediaItem())
+                    setMediaItem(saved.request.toMediaItem(), ResumeStore.position(context, url))
                     prepare()
                 } else {
                     status = "This download isn't available. Check the SD card."
@@ -116,7 +127,7 @@ fun PlayerScreen(
     LaunchedEffect(player) {
         if (!offline) {
             DiagnosticLogger.record("playback", "prepare_started", "engine" to "Media3", "url" to url)
-            player.setMediaItem(mediaItemFor(url, headers))
+            player.setMediaItem(mediaItemFor(url, headers), ResumeStore.position(context, url))
             player.prepare()
         }
     }
@@ -124,11 +135,15 @@ fun PlayerScreen(
     val owner = LocalLifecycleOwner.current
     DisposableEffect(player, owner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP) player.pause()
+            if (event == Lifecycle.Event.ON_STOP) {
+                ResumeStore.save(context, url, player)
+                player.pause()
+            }
         }
         owner.lifecycle.addObserver(observer)
         onDispose {
             owner.lifecycle.removeObserver(observer)
+            ResumeStore.save(context, url, player)
             player.release()
         }
     }
@@ -137,11 +152,12 @@ fun PlayerScreen(
 
     var choosing by remember { mutableStateOf(false) }
     var controlsShown by remember { mutableStateOf(true) }
+    LaunchedEffect(controlsShown) { onControls(controlsShown) }
     OnControllerButton { code ->
         when (code) {
             KeyEvent.KEYCODE_BUTTON_L2 -> player.seekBack()
             KeyEvent.KEYCODE_BUTTON_R2 -> player.seekForward()
-            KeyEvent.KEYCODE_BUTTON_Y -> if (!offline) choosing = true
+            KeyEvent.KEYCODE_BUTTON_Y -> if (!offline && !local) choosing = true
             KeyEvent.KEYCODE_BUTTON_A -> if (player.isPlaying) player.pause() else player.play()
             else -> return@OnControllerButton false
         }
@@ -204,11 +220,12 @@ fun PlayerScreen(
             }
         }
         // Keep the download action visible even when Media3 auto-hides its playback controls.
-        if (!offline) {
-            TextButton(
-                onClick = { choosing = true },
-                modifier = Modifier.align(Alignment.TopEnd).padding(top = if (controlsShown) 52.dp else 8.dp, end = 8.dp)
-            ) { Text("Download (Y)") }
+        if (!offline && !local && controlsShown) {
+            val progress = downloadStatus(url)
+            val place = Modifier.align(Alignment.TopEnd).padding(top = 52.dp, end = 8.dp)
+            if (progress == null) TextButton(onClick = { choosing = true }, modifier = place) {
+                Text("Download (Y)")
+            } else Text(progress, place.padding(12.dp), color = Color.White)
         }
         (notice ?: status)?.let {
             Text(
@@ -349,37 +366,8 @@ fun PlayerScreen(
         )
     }
 
-    if (choosing) AlertDialog(
-        onDismissRequest = { choosing = false },
-        title = { Text("Download in original quality to") },
-        text = {
-            Column {
-                val secureDownload = url.startsWith("https://", ignoreCase = true)
-                if (!secureDownload) {
-                    Text("This provider supplied an HTTP link. Playback can work, but downloads currently require HTTPS.")
-                }
-                Downloads.volumes(context).forEach { volume ->
-                    Button(
-                        enabled = secureDownload,
-                        onClick = {
-                            choosing = false
-                            notice = "Preparing…"
-                            startDownload(context, url, title, volume.id, headers) { notice = it }
-                        },
-                        modifier = Modifier.focusOutline()
-                    ) {
-                        Text(
-                            "${volume.label} (${volume.root.usableSpace / 1_000_000_000} GB free)"
-                        )
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = { choosing = false },
-                modifier = Modifier.focusOutline()
-            ) { Text("Cancel") }
-        }
-    )
+    if (choosing) DownloadDialog(listOf("This video" to url), { choosing = false }) { link, volume, height ->
+        notice = "Preparing…"
+        startDownload(context, link, title, volume, headers, height) { notice = it }
+    }
 }

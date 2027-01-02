@@ -1,6 +1,8 @@
 package com.streamhub.pocket
 
 import android.annotation.SuppressLint
+import com.streamhub.pocket.downloads.downloadStatus
+import com.streamhub.pocket.downloads.DownloadDialog
 import kotlinx.coroutines.delay
 import com.streamhub.pocket.downloads.startDownload
 import com.streamhub.pocket.downloads.Downloads
@@ -98,6 +100,7 @@ fun SourceBrowser(
     var streamCandidate by remember { mutableStateOf<BrowserStreamCandidate?>(null) }
 
     val context = LocalContext.current
+    val found = remember { mutableStateListOf<BrowserStreamCandidate>() }
     var downloadTarget by remember { mutableStateOf<BrowserStreamCandidate?>(null) }
     var downloadTitle by remember { mutableStateOf<String?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
@@ -120,7 +123,7 @@ fun SourceBrowser(
                     !name.equals("Content-Length", true) &&
                     !name.equals("Connection", true) &&
                     !name.equals("Accept-Encoding", true) &&
-                    !name.equals("Range", true)
+                    !name.equals("Range", true) // would fetch only part of the file
                 ) put(name, value)
             }
             CookieManager.getInstance().getCookie(url)?.let { put("Cookie", it) }
@@ -144,9 +147,23 @@ fun SourceBrowser(
         }
     }
 
+    // X closes the top pop-up. B stays Back.
+    fun closePopup() {
+        val main = webView ?: return
+        val container = main.parent as? ViewGroup ?: return
+        val popup = (container.childCount - 1 downTo 0).map { container.getChildAt(it) }
+            .firstOrNull { it is WebView && it !== main } as? WebView ?: return
+        container.removeView(popup)
+        popup.stopLoading()
+        popup.destroy()
+    }
+
     OnControllerButton { code ->
-        if (code == KeyEvent.KEYCODE_BUTTON_Y) askDownload()
-        code == KeyEvent.KEYCODE_BUTTON_Y
+        when (code) {
+            KeyEvent.KEYCODE_BUTTON_Y -> { askDownload(); true }
+            KeyEvent.KEYCODE_BUTTON_X -> { closePopup(); true }
+            else -> false
+        }
     }
 
     BackHandler {
@@ -175,7 +192,7 @@ fun SourceBrowser(
                     target.webViewClient = object : WebViewClient() {
                         override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
                             pageStartedAt = SystemClock.elapsedRealtime()
-                            if (!isPopup) streamCandidate = null // belongs to the previous page
+                            if (!isPopup) run { streamCandidate = null; found.clear() }
                             DiagnosticLogger.record("browser", "page_started", "url" to url, "popup" to isPopup)
                         }
 
@@ -238,6 +255,7 @@ fun SourceBrowser(
                                 val headers = request.requestHeaders.toMap()
                                 mainHandler.post {
                                     val next = BrowserStreamCandidate(url, headers, streamPriority(url))
+                                    if (found.size < 8 && found.none { it.url == url }) found.add(next)
                                     if (streamCandidate == null || next.priority > streamCandidate!!.priority) {
                                         streamCandidate = next
                                     }
@@ -368,7 +386,9 @@ fun SourceBrowser(
                 Modifier.align(Alignment.BottomEnd).padding(18.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Button(onClick = { askDownload() }, modifier = Modifier.focusOutline()) {
+                val progress = downloadStatus(candidate.url)
+                if (progress != null) Text(progress, Modifier.padding(12.dp), color = Color.White)
+                else Button(onClick = { askDownload() }, modifier = Modifier.focusOutline()) {
                     Text("Download (Y)")
                 }
                 Button(
@@ -393,36 +413,24 @@ fun SourceBrowser(
         }
     }
 
-    downloadTarget?.let { target ->
-        AlertDialog(
-            onDismissRequest = { downloadTarget = null },
-            title = { Text("Download this video to") },
-            text = {
-                Column {
-                    Downloads.volumes(context).forEach { volume ->
-                        Button(
-                            onClick = {
-                                val view = webView
-                                downloadTarget = null
-                                if (view != null) {
-                                    notice = "Preparing…"
-                                    startDownload(
-                                        context, target.url, downloadTitle, volume.id,
-                                        headersFor(view, target.url, target.headers)
-                                    ) { notice = it }
-                                }
-                            },
-                            modifier = Modifier.focusOutline()
-                        ) { Text("${volume.label} (${volume.root.usableSpace / 1_000_000_000} GB free)") }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { downloadTarget = null }, modifier = Modifier.focusOutline()) {
-                    Text("Cancel")
-                }
+    downloadTarget?.let { best ->
+        val list = (listOf(best) + found).distinctBy { it.url }
+        val choices = list.map {
+            val uri = Uri.parse(it.url)
+            val name = uri.lastPathSegment.orEmpty().takeLast(30)
+            "${name.substringAfterLast('.').uppercase()} · ${uri.host} · $name" to it.url
+        }
+        DownloadDialog(choices, { downloadTarget = null }) { link, volume, height ->
+            val view = webView
+            val target = list.first { it.url == link }
+            if (view != null) {
+                notice = "Preparing…"
+                startDownload(
+                    context, link, downloadTitle, volume,
+                    headersFor(view, link, target.headers), height, view.url
+                ) { notice = it }
             }
-        )
+        }
     }
 
     // Keep the latest WebView reference without restarting the effect when it is assigned.

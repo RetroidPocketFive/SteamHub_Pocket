@@ -169,7 +169,7 @@ fun StreamHubHomeScreen() {
                         onOpenExternal = { browserUrl = it }
                     )
                 } else if (selectedTab == "Downloads") {
-                    DownloadsScreen { id -> headers = emptyMap(); playingOffline = true; playingUrl = id }
+                    DownloadsScreen(onOpenPage = { browserUrl = it }) { id -> headers = emptyMap(); playingTitle = null; playingOffline = !id.startsWith("content:"); playingUrl = id }
                 } else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                     when (selectedTab) {
                         "Home" -> HomeContent(
@@ -478,7 +478,7 @@ private fun SettingsContent(takeFocus: Boolean, onPlayTest: () -> Unit) {
             fontSize = 11.sp
         )
         Spacer(Modifier.height(24.dp))
-        Text("Version 0.4.6 (development)", color = MutedText, fontSize = 12.sp)
+        Text("Version 0.5.0 (development)", color = MutedText, fontSize = 12.sp)
         Spacer(Modifier.height(16.dp))
         Text("CREDITS", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))

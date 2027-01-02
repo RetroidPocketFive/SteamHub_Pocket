@@ -35,6 +35,8 @@ fun PlayerEngineTestScreen(
     onBack: () -> Unit
 ) {
     var useVlc by remember(url, offline) { mutableStateOf(false) }
+    var controls by remember { mutableStateOf(true) }
+    val local = url.startsWith("content:")
 
     Box(Modifier.fillMaxSize()) {
         if (useVlc && !offline) {
@@ -50,11 +52,12 @@ fun PlayerEngineTestScreen(
                 offline = offline,
                 headers = headers,
                 title = title,
-                onBack = onBack
+                onBack = onBack,
+                onControls = { controls = it }
             )
         }
 
-        if (!offline) {
+        if (!offline && !local && (controls || useVlc)) {
             TextButton(
                 onClick = {
                     useVlc = !useVlc

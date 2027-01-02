@@ -28,7 +28,7 @@ class MainActivity : ComponentActivity() {
         val down = event.action == KeyEvent.ACTION_DOWN
         val used = when (event.keyCode) {
             KeyEvent.KEYCODE_BUTTON_L2, KeyEvent.KEYCODE_BUTTON_R2 -> trigger(event.keyCode, down)
-            KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_BUTTON_Y ->
+            KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_BUTTON_Y, KeyEvent.KEYCODE_BUTTON_X ->
                 down && event.repeatCount == 0 && Controller.handler?.invoke(event.keyCode) == true
             else -> false
         }

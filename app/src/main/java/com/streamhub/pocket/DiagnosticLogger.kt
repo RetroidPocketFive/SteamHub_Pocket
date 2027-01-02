@@ -98,9 +98,8 @@ object DiagnosticLogger {
     private fun logFile(context: Context) = File(context.filesDir, "diagnostics/streamhub-diagnostics.log")
 
     private fun sanitise(input: String): String {
-        var value = input.replace(
-            Regex("(?i)(https?://[^\\s?#]+)(?:\\?[^\\s#]*)?(?:#[^\\s]*)?")
-        ) { it.groupValues[1] }
+        // Keep only the site name: add-on links can carry personal keys in their path.
+        var value = input.replace(Regex("(?i)(https?://)(?:[^/\\s@]*@)?([^/\\s?#]+)\\S*"), "$1$2/…")
         value = value.replace(
             Regex("(?i)(authorization|cookie|set-cookie|token|password|api[_-]?key)(?:=|:)?\\s*[^\\s,;]*"),
             "\$1=[redacted]"
