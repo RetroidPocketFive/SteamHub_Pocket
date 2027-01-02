@@ -23,6 +23,8 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -30,6 +32,9 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -44,12 +49,15 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.streamhub.pocket.downloads.DownloadSettings
 import com.streamhub.pocket.downloads.DownloadsScreen
 import com.streamhub.pocket.data.remote.TmdbMovieDto
@@ -381,7 +389,27 @@ private fun InternetArchivePlaybackPanel(tmdbId: Int, title: String, onPlay: (St
 
 @Composable
 private fun SettingsContent(takeFocus: Boolean, onPlayTest: () -> Unit) {
+    val context = LocalContext.current
     val testFocus = remember { FocusRequester() }
+    val scope = rememberCoroutineScope()
+    var diagnosticsEnabled by remember { mutableStateOf(DiagnosticLogger.isEnabled(context)) }
+    var logPreview by remember { mutableStateOf<String?>(null) }
+    var diagnosticMessage by remember { mutableStateOf<String?>(null) }
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/plain")
+    ) { destination ->
+        if (destination != null) {
+            scope.launch {
+                runCatching {
+                    withContext(Dispatchers.IO) { DiagnosticLogger.export(context, destination) }
+                }.onSuccess {
+                    diagnosticMessage = "Diagnostic report exported."
+                }.onFailure {
+                    diagnosticMessage = "Export failed: " + (it.message ?: "unknown error")
+                }
+            }
+        }
+    }
     LaunchedEffect(Unit) {
         if (takeFocus) testFocus.requestFocus()
     }
@@ -394,16 +422,61 @@ private fun SettingsContent(takeFocus: Boolean, onPlayTest: () -> Unit) {
             fontSize = 14.sp
         )
         Spacer(Modifier.height(24.dp))
-        Button(
-            onClick = onPlayTest,
-            modifier = Modifier.focusRequester(testFocus).focusOutline()
-        ) {
+        Button(onClick = onPlayTest, modifier = Modifier.focusRequester(testFocus).focusOutline()) {
             Text("Play test video")
         }
         Spacer(Modifier.height(24.dp))
         Text("DOWNLOADS", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
         DownloadSettings()
+        Spacer(Modifier.height(24.dp))
+        Text("STREAMHUB DIAGNOSTICS", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("Enable diagnostic logging", color = Color.White, fontSize = 14.sp)
+                Text(
+                    if (diagnosticsEnabled) "Logging stays enabled until you turn it off."
+                    else "Off by default. Turn on when investigating a problem.",
+                    color = MutedText,
+                    fontSize = 11.sp
+                )
+            }
+            Switch(
+                checked = diagnosticsEnabled,
+                onCheckedChange = {
+                    DiagnosticLogger.setEnabled(context, it)
+                    diagnosticsEnabled = it
+                    diagnosticMessage = if (it) "Diagnostics enabled." else "Diagnostics disabled."
+                }
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton(onClick = { logPreview = DiagnosticLogger.readRecent(context) }) {
+                Text("View log")
+            }
+            TextButton(onClick = { exportLauncher.launch("StreamHub-Diagnostics.txt") }) {
+                Text("Export log")
+            }
+            TextButton(onClick = {
+                DiagnosticLogger.clear(context)
+                diagnosticMessage = "Diagnostic log cleared."
+            }) {
+                Text("Clear log")
+            }
+        }
+        diagnosticMessage?.let {
+            Text(it, color = MutedText, fontSize = 11.sp)
+        }
+        Text(
+            "Logs are stored on this device. URL query strings and common credential values are removed. Export only when you choose to share a report.",
+            color = MutedText,
+            fontSize = 11.sp
+        )
         Spacer(Modifier.height(24.dp))
         Text("Version 0.4.5 (development)", color = MutedText, fontSize = 12.sp)
         Spacer(Modifier.height(16.dp))
@@ -413,6 +486,24 @@ private fun SettingsContent(takeFocus: Boolean, onPlayTest: () -> Unit) {
             "This product uses the TMDB API but is not endorsed or certified by TMDB.",
             color = MutedText,
             fontSize = 12.sp
+        )
+    }
+
+    logPreview?.let { preview ->
+        AlertDialog(
+            onDismissRequest = { logPreview = null },
+            title = { Text("Recent diagnostic log") },
+            text = {
+                Text(
+                    preview,
+                    modifier = Modifier.height(320.dp).verticalScroll(rememberScrollState()),
+                    fontSize = 10.sp,
+                    lineHeight = 13.sp
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { logPreview = null }) { Text("Close") }
+            }
         )
     }
 }
