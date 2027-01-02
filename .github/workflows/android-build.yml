@@ -55,6 +55,7 @@ jobs:
         run: gradle --no-daemon testDebugUnitTest assembleDebug --stacktrace
         env:
           TMDB_READ_ACCESS_TOKEN: ${{ secrets.TMDB_READ_ACCESS_TOKEN || vars.TMDB_READ_ACCESS_TOKEN }}
+          STREAMHUB_DEFAULT_ADDONS: ${{ secrets.STREAMHUB_DEFAULT_ADDONS || vars.STREAMHUB_DEFAULT_ADDONS }}
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
