@@ -76,14 +76,28 @@ fun PlayerScreen(
             DefaultMediaSourceFactory(Downloads.offlineSource(cache))
         )
         builder.build().apply {
+            DiagnosticLogger.record("playback", "player_created", "offline" to offline, "url" to url,
+                "header_names" to headers.keys.joinToString(","))
             addListener(object : Player.Listener {
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
+                    DiagnosticLogger.record("playback", "is_playing_changed", "playing" to isPlaying,
+                        "position_ms" to currentPosition)
                     if (isPlaying) status = null
                 }
                 override fun onPlaybackStateChanged(playbackState: Int) {
+                    DiagnosticLogger.record("playback", "state_changed", "state" to when (playbackState) {
+                        Player.STATE_IDLE -> "idle"
+                        Player.STATE_BUFFERING -> "buffering"
+                        Player.STATE_READY -> "ready"
+                        Player.STATE_ENDED -> "ended"
+                        else -> playbackState.toString()
+                    }, "position_ms" to currentPosition, "buffered_ms" to bufferedPosition)
                     if (playbackState == Player.STATE_READY) status = null
                 }
                 override fun onPlayerError(e: PlaybackException) {
+                    DiagnosticLogger.record("playback", "player_error",
+                        "error_code" to e.errorCodeName, "message" to e.message,
+                        "cause" to e.cause?.javaClass?.simpleName)
                     status = "Playback failed: ${e.errorCodeName}"
                 }
             })
@@ -101,6 +115,7 @@ fun PlayerScreen(
 
     LaunchedEffect(player) {
         if (!offline) {
+            DiagnosticLogger.record("playback", "prepare_started", "engine" to "Media3", "url" to url)
             player.setMediaItem(mediaItemFor(url, headers))
             player.prepare()
         }
