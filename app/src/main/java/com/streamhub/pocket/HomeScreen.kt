@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
 import com.streamhub.pocket.downloads.DownloadSettings
+import com.streamhub.pocket.downloads.DownloadFolderSettings
 import com.streamhub.pocket.downloads.DownloadsScreen
 import com.streamhub.pocket.data.remote.TmdbMovieDto
 import com.streamhub.pocket.data.repository.TmdbRepository
@@ -403,6 +404,8 @@ private fun SettingsContent(takeFocus: Boolean, onPlayTest: () -> Unit) {
         Spacer(Modifier.height(24.dp))
         Text("DOWNLOADS", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
+        DownloadFolderSettings()
+        Spacer(Modifier.height(12.dp))
         DownloadSettings()
         Spacer(Modifier.height(24.dp))
         Text("Version 0.4.5 (development)", color = MutedText, fontSize = 12.sp)
