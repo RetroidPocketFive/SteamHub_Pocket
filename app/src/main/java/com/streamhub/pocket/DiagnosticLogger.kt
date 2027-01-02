@@ -102,7 +102,7 @@ object DiagnosticLogger {
             Regex("(?i)(https?://[^\\s?#]+)(?:\\?[^\\s#]*)?(?:#[^\\s]*)?")
         ) { it.groupValues[1] }
         value = value.replace(
-            Regex("(?i)(authorization|cookie|set-cookie|token|password|api[_-]?key)=?[^\\s,;]*"),
+            Regex("(?i)(authorization|cookie|set-cookie|token|password|api[_-]?key)(?:=|:)?\\s*[^\\s,;]*"),
             "\$1=[redacted]"
         )
         return value.replace(Regex("[\\r\\n\\t]+"), " ").take(500).replace("\"", "'")
