@@ -37,12 +37,17 @@ android {
         applicationId = "com.streamhub.pocket"
         minSdk = 26
         targetSdk = 35
-        versionCode = 11
-        versionName = "0.4.6"
+        versionCode = 13
+        versionName = "0.5.0"
         val tmdbBuildConfigLiteral = "\"" + kotlinStringLiteral(tmdbReadAccessToken) + "\""
         val addonsBuildConfigLiteral = "\"" + kotlinStringLiteral(defaultStremioAddons) + "\""
         buildConfigField("String", "TMDB_READ_ACCESS_TOKEN", tmdbBuildConfigLiteral)
         buildConfigField("String", "DEFAULT_STREMIO_ADDONS", addonsBuildConfigLiteral)
+    }
+
+    // A fixed key lets a new build install over the old one without losing data.
+    System.getenv("SIGNING_KEYSTORE")?.let { path ->
+        signingConfigs.getByName("debug") { storeFile = file(path) }
     }
 
     buildFeatures {
@@ -83,6 +88,8 @@ dependencies {
     implementation("androidx.media3:media3-ui:1.5.1")
     implementation("androidx.media3:media3-datasource:1.5.1")
     implementation("androidx.media3:media3-database:1.5.1")
+    implementation("androidx.media3:media3-transformer:1.5.1")
+    implementation("androidx.documentfile:documentfile:1.0.1")
 
     implementation("com.squareup.retrofit2:retrofit:2.11.0")
     implementation("com.squareup.retrofit2:converter-gson:2.11.0")
