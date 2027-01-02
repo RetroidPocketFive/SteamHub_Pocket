@@ -107,7 +107,7 @@ fun StreamHubHomeScreen() {
 
     val url = playingUrl
     if (url != null) {
-        PlayerScreen(url, playingOffline, headers, playingTitle, onBack = { playingUrl = null; returnedFromPlayer = true })
+        PlayerEngineTestScreen(url, playingOffline, headers, playingTitle, onBack = { playingUrl = null; returnedFromPlayer = true })
         return
     }
 

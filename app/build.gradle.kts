@@ -19,7 +19,7 @@ val tmdbReadAccessToken = (
 
 android {
     namespace = "com.streamhub.pocket"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.streamhub.pocket"
@@ -58,6 +58,9 @@ dependencies {
     implementation("androidx.navigation:navigation-compose:2.8.5")
 
     implementation("androidx.media3:media3-exoplayer:1.5.1")
+
+    // Optional VLC playback engine for device compatibility testing.
+    implementation("org.videolan.android:libvlc-all:3.7.8")
     implementation("androidx.media3:media3-exoplayer-hls:1.5.1")
     implementation("androidx.media3:media3-exoplayer-dash:1.5.1")
     implementation("androidx.media3:media3-exoplayer-rtsp:1.5.1")
