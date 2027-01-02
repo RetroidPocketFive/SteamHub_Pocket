@@ -37,8 +37,8 @@ android {
         applicationId = "com.streamhub.pocket"
         minSdk = 26
         targetSdk = 35
-        versionCode = 10
-        versionName = "0.4.5"
+        versionCode = 11
+        versionName = "0.4.6"
         val tmdbBuildConfigLiteral = "\"" + kotlinStringLiteral(tmdbReadAccessToken) + "\""
         val addonsBuildConfigLiteral = "\"" + kotlinStringLiteral(defaultStremioAddons) + "\""
         buildConfigField("String", "TMDB_READ_ACCESS_TOKEN", tmdbBuildConfigLiteral)

@@ -1,6 +1,18 @@
 package com.streamhub.pocket
 
 import android.annotation.SuppressLint
+import kotlinx.coroutines.delay
+import com.streamhub.pocket.downloads.startDownload
+import com.streamhub.pocket.downloads.Downloads
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.Color
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
+import android.view.KeyEvent
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -85,10 +97,18 @@ fun SourceBrowser(
     var webView by remember { mutableStateOf<WebView?>(null) }
     var streamCandidate by remember { mutableStateOf<BrowserStreamCandidate?>(null) }
 
-    fun play(view: WebView, url: String, requestHeaders: Map<String, String> = emptyMap()) {
+    val context = LocalContext.current
+    var downloadTarget by remember { mutableStateOf<BrowserStreamCandidate?>(null) }
+    var downloadTitle by remember { mutableStateOf<String?>(null) }
+    var notice by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(notice) {
+        if (notice != null && notice != "Preparing…") { delay(4000); notice = null }
+    }
+
+    // The headers the page used, so playback and download are accepted the same way.
+    fun headersFor(view: WebView, url: String, requestHeaders: Map<String, String>): Map<String, String> {
         val page = Uri.parse(view.url ?: initialUrl)
-        DiagnosticLogger.record("browser", "stream_handoff", "page" to page.toString(), "media_url" to url)
-        val headers = buildMap {
+        return buildMap {
             put("User-Agent", view.settings.userAgentString)
             if (page.scheme != null && page.authority != null) {
                 put("Referer", "${page.scheme}://${page.authority}/")
@@ -99,12 +119,34 @@ fun SourceBrowser(
                     !name.equals("Host", true) &&
                     !name.equals("Content-Length", true) &&
                     !name.equals("Connection", true) &&
-                    !name.equals("Accept-Encoding", true)
+                    !name.equals("Accept-Encoding", true) &&
+                    !name.equals("Range", true)
                 ) put(name, value)
             }
             CookieManager.getInstance().getCookie(url)?.let { put("Cookie", it) }
         }
-        onPlay(url, headers)
+    }
+
+    fun play(view: WebView, url: String, requestHeaders: Map<String, String> = emptyMap()) {
+        DiagnosticLogger.record("browser", "stream_handoff", "page" to view.url, "media_url" to url)
+        onPlay(url, headersFor(view, url, requestHeaders))
+    }
+
+    fun askDownload() {
+        val found = streamCandidate
+        when {
+            found == null -> notice = "No video found yet. Start the video, then try again."
+            !found.url.startsWith("https://", true) -> notice = "Only HTTPS videos can be downloaded."
+            else -> {
+                downloadTitle = webView?.title
+                downloadTarget = found
+            }
+        }
+    }
+
+    OnControllerButton { code ->
+        if (code == KeyEvent.KEYCODE_BUTTON_Y) askDownload()
+        code == KeyEvent.KEYCODE_BUTTON_Y
     }
 
     BackHandler {
@@ -133,6 +175,7 @@ fun SourceBrowser(
                     target.webViewClient = object : WebViewClient() {
                         override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
                             pageStartedAt = SystemClock.elapsedRealtime()
+                            if (!isPopup) streamCandidate = null // belongs to the previous page
                             DiagnosticLogger.record("browser", "page_started", "url" to url, "popup" to isPopup)
                         }
 
@@ -195,7 +238,7 @@ fun SourceBrowser(
                                 val headers = request.requestHeaders.toMap()
                                 mainHandler.post {
                                     val next = BrowserStreamCandidate(url, headers, streamPriority(url))
-                                    if (streamCandidate == null || next.priority >= streamCandidate!!.priority) {
+                                    if (streamCandidate == null || next.priority > streamCandidate!!.priority) {
                                         streamCandidate = next
                                     }
                                 }
@@ -321,22 +364,72 @@ fun SourceBrowser(
         )
 
         streamCandidate?.let { candidate ->
-            Button(
-                onClick = {
-                    val current = webView
-                    if (current != null) play(current, candidate.url, candidate.headers)
-                    else onPlay(candidate.url, candidate.headers)
-                },
-                modifier = Modifier.align(Alignment.BottomEnd).padding(18.dp)
+            Row(
+                Modifier.align(Alignment.BottomEnd).padding(18.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text("Open in StreamHub")
+                Button(onClick = { askDownload() }, modifier = Modifier.focusOutline()) {
+                    Text("Download (Y)")
+                }
+                Button(
+                    onClick = {
+                        val current = webView
+                        if (current != null) play(current, candidate.url, candidate.headers)
+                        else onPlay(candidate.url, candidate.headers)
+                    },
+                    modifier = Modifier.focusOutline()
+                ) {
+                    Text("Open in StreamHub")
+                }
             }
+        }
+        notice?.let {
+            Text(
+                it,
+                Modifier.align(Alignment.TopStart).padding(12.dp)
+                    .background(Color(0xCC000000)).padding(8.dp),
+                color = Color.White
+            )
         }
     }
 
-    DisposableEffect(webView) {
+    downloadTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = { downloadTarget = null },
+            title = { Text("Download this video to") },
+            text = {
+                Column {
+                    Downloads.volumes(context).forEach { volume ->
+                        Button(
+                            onClick = {
+                                val view = webView
+                                downloadTarget = null
+                                if (view != null) {
+                                    notice = "Preparing…"
+                                    startDownload(
+                                        context, target.url, downloadTitle, volume.id,
+                                        headersFor(view, target.url, target.headers)
+                                    ) { notice = it }
+                                }
+                            },
+                            modifier = Modifier.focusOutline()
+                        ) { Text("${volume.label} (${volume.root.usableSpace / 1_000_000_000} GB free)") }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { downloadTarget = null }, modifier = Modifier.focusOutline()) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
+    // Keep the latest WebView reference without restarting the effect when it is assigned.
+    val currentWebView by rememberUpdatedState(webView)
+    DisposableEffect(Unit) {
         onDispose {
-            webView?.let {
+            currentWebView?.let {
                 it.stopLoading()
                 it.loadUrl("about:blank")
                 it.destroy()
