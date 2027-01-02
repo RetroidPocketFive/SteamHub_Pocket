@@ -56,7 +56,10 @@ fun PlayerEngineTestScreen(
 
         if (!offline) {
             TextButton(
-                onClick = { useVlc = !useVlc },
+                onClick = {
+                    useVlc = !useVlc
+                    DiagnosticLogger.record("playback", "engine_selected", "engine" to if (useVlc) "VLC" else "Media3")
+                },
                 modifier = Modifier.align(Alignment.TopStart).padding(8.dp)
             ) {
                 Text(if (useVlc) "Switch to Media3" else "Try VLC engine")
@@ -112,6 +115,8 @@ private fun VlcPlaybackTestScreen(
     LaunchedEffect(player, url, headers) {
         try {
             status = "Connecting with VLC…"
+            DiagnosticLogger.record("playback", "prepare_started", "engine" to "VLC", "url" to url,
+                "header_names" to headers.keys.joinToString(","))
             val media = Media(libVlc, Uri.parse(url))
             media.setHWDecoderEnabled(true, false)
             media.addOption(":network-caching=1000")
@@ -129,16 +134,23 @@ private fun VlcPlaybackTestScreen(
             player.media = media
             media.release()
             player.play()
+            DiagnosticLogger.record("playback", "play_requested", "engine" to "VLC")
             status = "VLC is opening the stream…"
             repeat(30) {
                 delay(500)
                 if (player.isPlaying) {
+                    DiagnosticLogger.record("playback", "playback_started", "engine" to "VLC")
                     status = "Playing with VLC"
                     return@repeat
                 }
             }
-            if (!player.isPlaying) status = "VLC has not started playback. The stream may be unsupported or unavailable."
+            if (!player.isPlaying) {
+                DiagnosticLogger.record("playback", "start_timeout", "engine" to "VLC")
+                status = "VLC has not started playback. The stream may be unsupported or unavailable."
+            }
         } catch (error: Exception) {
+            DiagnosticLogger.record("playback", "player_error", "engine" to "VLC",
+                "type" to error.javaClass.simpleName, "message" to error.message)
             status = "VLC error: ${error.message ?: "Unable to open stream"}"
         }
     }
