@@ -39,8 +39,10 @@ android {
         targetSdk = 35
         versionCode = 10
         versionName = "0.4.5"
-        buildConfigField("String", "TMDB_READ_ACCESS_TOKEN", "\"\${kotlinStringLiteral(tmdbReadAccessToken)}\"")
-        buildConfigField("String", "DEFAULT_STREMIO_ADDONS", "\"\${kotlinStringLiteral(defaultStremioAddons)}\"")
+        val tmdbBuildConfigLiteral = "\"" + kotlinStringLiteral(tmdbReadAccessToken) + "\""
+        val addonsBuildConfigLiteral = "\"" + kotlinStringLiteral(defaultStremioAddons) + "\""
+        buildConfigField("String", "TMDB_READ_ACCESS_TOKEN", tmdbBuildConfigLiteral)
+        buildConfigField("String", "DEFAULT_STREMIO_ADDONS", addonsBuildConfigLiteral)
     }
 
     buildFeatures {
