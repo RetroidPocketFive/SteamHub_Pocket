@@ -1,0 +1,132 @@
+diff --git a/.github/workflows/android-build.yml b/.github/workflows/android-build.yml
+index 2e28a74..b2cd229 100644
+--- a/.github/workflows/android-build.yml
++++ b/.github/workflows/android-build.yml
+@@ -51,6 +51,14 @@ jobs:
+             exit 1
+           fi
+           echo "TMDB authentication verified successfully."
++      - name: Use the fixed signing key, if provided
++        env:
++          KEY: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
++        run: |
++          if [ -n "$KEY" ]; then
++            echo "$KEY" | base64 -d > "$RUNNER_TEMP/debug.keystore"
++            echo "SIGNING_KEYSTORE=$RUNNER_TEMP/debug.keystore" >> "$GITHUB_ENV"
++          fi
+       - name: Build debug APK
+         run: gradle --no-daemon testDebugUnitTest assembleDebug --stacktrace
+         env:
+diff --git a/app/build.gradle.kts b/app/build.gradle.kts
+index 59e38c9..1dffa30 100644
+--- a/app/build.gradle.kts
++++ b/app/build.gradle.kts
+@@ -37,14 +37,19 @@ android {
+         applicationId = "com.streamhub.pocket"
+         minSdk = 26
+         targetSdk = 35
+-        versionCode = 11
+-        versionName = "0.4.6"
++        versionCode = 13
++        versionName = "0.5.0"
+         val tmdbBuildConfigLiteral = "\"" + kotlinStringLiteral(tmdbReadAccessToken) + "\""
+         val addonsBuildConfigLiteral = "\"" + kotlinStringLiteral(defaultStremioAddons) + "\""
+         buildConfigField("String", "TMDB_READ_ACCESS_TOKEN", tmdbBuildConfigLiteral)
+         buildConfigField("String", "DEFAULT_STREMIO_ADDONS", addonsBuildConfigLiteral)
+     }
+ 
++    // A fixed key lets a new build install over the old one without losing data.
++    System.getenv("SIGNING_KEYSTORE")?.let { path ->
++        signingConfigs.getByName("debug") { storeFile = file(path) }
++    }
++
+     buildFeatures {
+         compose = true
+         buildConfig = true
+@@ -83,6 +88,8 @@ dependencies {
+     implementation("androidx.media3:media3-ui:1.5.1")
+     implementation("androidx.media3:media3-datasource:1.5.1")
+     implementation("androidx.media3:media3-database:1.5.1")
++    implementation("androidx.media3:media3-transformer:1.5.1")
++    implementation("androidx.documentfile:documentfile:1.0.1")
+ 
+     implementation("com.squareup.retrofit2:retrofit:2.11.0")
+     implementation("com.squareup.retrofit2:converter-gson:2.11.0")
+diff --git a/app/src/main/java/com/streamhub/pocket/DiagnosticLogger.kt b/app/src/main/java/com/streamhub/pocket/DiagnosticLogger.kt
+index f13a2b2..4585206 100644
+--- a/app/src/main/java/com/streamhub/pocket/DiagnosticLogger.kt
++++ b/app/src/main/java/com/streamhub/pocket/DiagnosticLogger.kt
+@@ -98,9 +98,8 @@ object DiagnosticLogger {
+     private fun logFile(context: Context) = File(context.filesDir, "diagnostics/streamhub-diagnostics.log")
+ 
+     private fun sanitise(input: String): String {
+-        var value = input.replace(
+-            Regex("(?i)(https?://[^\\s?#]+)(?:\\?[^\\s#]*)?(?:#[^\\s]*)?")
+-        ) { it.groupValues[1] }
++        // Keep only the site name: add-on links can carry personal keys in their path.
++        var value = input.replace(Regex("(?i)(https?://)(?:[^/\\s@]*@)?([^/\\s?#]+)\\S*"), "$1$2/…")
+         value = value.replace(
+             Regex("(?i)(authorization|cookie|set-cookie|token|password|api[_-]?key)(?:=|:)?\\s*[^\\s,;]*"),
+             "\$1=[redacted]"
+diff --git a/app/src/main/java/com/streamhub/pocket/HomeScreen.kt b/app/src/main/java/com/streamhub/pocket/HomeScreen.kt
+index e4e3d66..8b79ca8 100644
+--- a/app/src/main/java/com/streamhub/pocket/HomeScreen.kt
++++ b/app/src/main/java/com/streamhub/pocket/HomeScreen.kt
+@@ -169,7 +169,7 @@ fun StreamHubHomeScreen() {
+                         onOpenExternal = { browserUrl = it }
+                     )
+                 } else if (selectedTab == "Downloads") {
+-                    DownloadsScreen { id -> headers = emptyMap(); playingOffline = true; playingUrl = id }
++                    DownloadsScreen(onOpenPage = { browserUrl = it }) { id -> headers = emptyMap(); playingTitle = null; playingOffline = !id.startsWith("content:"); playingUrl = id }
+                 } else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                     when (selectedTab) {
+                         "Home" -> HomeContent(
+@@ -478,7 +478,7 @@ private fun SettingsContent(takeFocus: Boolean, onPlayTest: () -> Unit) {
+             fontSize = 11.sp
+         )
+         Spacer(Modifier.height(24.dp))
+-        Text("Version 0.4.6 (development)", color = MutedText, fontSize = 12.sp)
++        Text("Version 0.5.0 (development)", color = MutedText, fontSize = 12.sp)
+         Spacer(Modifier.height(16.dp))
+         Text("CREDITS", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+         Spacer(Modifier.height(8.dp))
+diff --git a/app/src/main/java/com/streamhub/pocket/MainActivity.kt b/app/src/main/java/com/streamhub/pocket/MainActivity.kt
+index 1f06437..ed8f12e 100644
+--- a/app/src/main/java/com/streamhub/pocket/MainActivity.kt
++++ b/app/src/main/java/com/streamhub/pocket/MainActivity.kt
+@@ -28,7 +28,7 @@ class MainActivity : ComponentActivity() {
+         val down = event.action == KeyEvent.ACTION_DOWN
+         val used = when (event.keyCode) {
+             KeyEvent.KEYCODE_BUTTON_L2, KeyEvent.KEYCODE_BUTTON_R2 -> trigger(event.keyCode, down)
+-            KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_BUTTON_Y ->
++            KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_BUTTON_Y, KeyEvent.KEYCODE_BUTTON_X ->
+                 down && event.repeatCount == 0 && Controller.handler?.invoke(event.keyCode) == true
+             else -> false
+         }
+diff --git a/app/src/main/java/com/streamhub/pocket/PlayerEngineTestScreen.kt b/app/src/main/java/com/streamhub/pocket/PlayerEngineTestScreen.kt
+index 8ffd814..05144ba 100644
+--- a/app/src/main/java/com/streamhub/pocket/PlayerEngineTestScreen.kt b/app/src/main/java/com/streamhub/pocket/PlayerEngineTestScreen.kt
+@@ -35,6 +35,8 @@ fun PlayerEngineTestScreen(
+     onBack: () -> Unit
+ ) {
+     var useVlc by remember(url, offline) { mutableStateOf(false) }
++    var controls by remember { mutableStateOf(true) }
++    val local = url.startsWith("content:")
+ 
+     Box(Modifier.fillMaxSize()) {
+         if (useVlc && !offline) {
+@@ -50,11 +52,12 @@ fun PlayerEngineTestScreen(
+                 offline = offline,
+                 headers = headers,
+                 title = title,
+-                onBack = onBack
++                onBack = onBack,
++                onControls = { controls = it }
+             )
+         }
+ 
+-        if (!offline) {
++        if (!offline && !local && (controls || useVlc)) {
+             TextButton(
+                 onClick = {
+                     useVlc = !useVlc
