@@ -3,6 +3,7 @@ package com.streamhub.pocket
 import android.annotation.SuppressLint
 import android.net.Uri
 import android.webkit.CookieManager
+import android.webkit.WebSettings
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -78,9 +79,16 @@ fun SourceBrowser(
             WebView(context).apply {
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
+                settings.databaseEnabled = true
+                settings.loadsImagesAutomatically = true
                 settings.mediaPlaybackRequiresUserGesture = true
-                settings.javaScriptCanOpenWindowsAutomatically = false
-                settings.setSupportMultipleWindows(true)
+                // Some provider pages still embed HTTP media/scripts inside HTTPS pages.
+                settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                // Keep new-window links in this WebView instead of creating a blank popup layer.
+                settings.javaScriptCanOpenWindowsAutomatically = true
+                settings.setSupportMultipleWindows(false)
+                CookieManager.getInstance().setAcceptCookie(true)
+                CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
                 webView = this
                 webViewClient = object : WebViewClient() {
                     override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
@@ -107,13 +115,7 @@ fun SourceBrowser(
                         return true
                     }
                 }
-                webChromeClient = object : WebChromeClient() {
-                    // Reject window.open()/target=_blank popup windows.
-                    override fun onCreateWindow(
-                        view: WebView, isDialog: Boolean, isUserGesture: Boolean,
-                        resultMsg: android.os.Message
-                    ): Boolean = false
-                }
+                webChromeClient = WebChromeClient()
                 setDownloadListener { url, _, _, mimeType, _ ->
                     if (url.startsWith("https://") &&
                         (isVideoLink(url) || mimeType.startsWith("video/"))) play(this, url)
