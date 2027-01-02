@@ -47,6 +47,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        DiagnosticLogger.initialize(this)
+        DiagnosticLogger.record("app", "session_started", "version" to BuildConfig.VERSION_NAME)
         DefaultAddonInstaller.install(this, BuildConfig.DEFAULT_STREMIO_ADDONS)
         if (Build.VERSION.SDK_INT >= 33) {
             requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1)
