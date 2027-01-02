@@ -56,7 +56,7 @@ jobs:
         env:
           TMDB_READ_ACCESS_TOKEN: ${{ secrets.TMDB_READ_ACCESS_TOKEN || vars.TMDB_READ_ACCESS_TOKEN }}
           STREAMHUB_DEFAULT_ADDONS: ${{ secrets.STREAMHUB_DEFAULT_ADDONS || vars.STREAMHUB_DEFAULT_ADDONS }}
-      - name: Rename APK with app version
+      - name: Rename APK with app version and build number
         id: apk_name
         shell: bash
         run: |
@@ -70,10 +70,10 @@ jobs:
             echo "::error::Debug APK was not produced"
             exit 1
           fi
-          OUTPUT="app/build/outputs/apk/debug/StreamHub_Pocket_v${VERSION_NAME}.apk"
+          OUTPUT="app/build/outputs/apk/debug/StreamHub_Pocket_v${VERSION_NAME}_#${GITHUB_RUN_NUMBER}.apk"
           cp "$APK_PATH" "$OUTPUT"
           echo "path=$OUTPUT" >> "$GITHUB_OUTPUT"
-          echo "name=StreamHub_Pocket_v${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "name=StreamHub_Pocket_v${VERSION_NAME}_build${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
       - name: Upload versioned debug APK
         uses: actions/upload-artifact@v4
         with:
